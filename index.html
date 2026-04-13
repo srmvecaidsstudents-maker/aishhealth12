@@ -1,0 +1,4248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AISH Health Monitoring System</title>
+
+  <!-- PWA Meta Tags -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3498db">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="AISH Health">
+  <meta name="application-name" content="AISH Health">
+  <meta name="msapplication-TileColor" content="#3498db">
+  <meta name="msapplication-TileImage" content="icons/icon-144x144.png">
+  <meta name="description" content="AI-Powered Waterborne Disease Surveillance & Monitoring System">
+
+  <!-- PWA Icons -->
+  <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152x152.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-192x192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-96x96.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-72x72.png">
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap');
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #f8f9fa;
+      color: #2c3e50;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+    /* ─── LOADING SCREEN ─────────────────────────────────────────────── */
+    #loadingScreen {
+      position: fixed; inset: 0;
+      background: linear-gradient(135deg, #1a252f 0%, #2c3e50 50%, #1a252f 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 9999;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    #loadingScreen.fade-out { opacity: 0; transform: scale(1.05); pointer-events: none; }
+    .loading-logo {
+      width: 100px; height: 100px;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 52px;
+      box-shadow: 0 0 60px rgba(52,152,219,0.6);
+      margin-bottom: 28px; animation: pulse 2s ease-in-out infinite;
+      position: relative;
+    }
+    .loading-ring {
+      position: absolute; width: 120px; height: 120px;
+      border: 3px solid transparent;
+      border-top-color: #3498db; border-right-color: rgba(52,152,219,0.3);
+      border-radius: 50%; animation: rotate 1.2s linear infinite;
+    }
+    .loading-title { font-family:'Poppins',sans-serif; font-size:40px; font-weight:800; color:white; letter-spacing:6px; margin-bottom:6px; }
+    .loading-subtitle { font-family:'Poppins',sans-serif; font-size:11px; font-weight:500; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:3px; margin-bottom:40px; }
+    .loading-progress-wrap { width:240px; height:4px; background:rgba(255,255,255,0.1); border-radius:2px; overflow:hidden; margin-bottom:16px; }
+    .loading-progress-bar { height:100%; width:0%; background:linear-gradient(90deg,#3498db,#27ae60); border-radius:2px; transition:width 0.4s ease; }
+    .loading-status { font-family:'Poppins',sans-serif; font-size:12px; color:rgba(255,255,255,0.5); letter-spacing:1px; }
+    .loading-dots { display:inline-flex; gap:4px; margin-left:6px; }
+    .loading-dots span { width:5px; height:5px; background:#3498db; border-radius:50%; animation:bounce 1.4s ease-in-out infinite; }
+    .loading-dots span:nth-child(2){animation-delay:.2s;} .loading-dots span:nth-child(3){animation-delay:.4s;}
+
+    /* ─── LANDING PAGE ───────────────────────────────────────────────── */
+    #landingPage {
+      display: none; position: fixed; inset: 0;
+      background: linear-gradient(135deg, #0f1923 0%, #1a2b3a 40%, #1e3a4a 100%);
+      z-index: 8000; overflow-y: auto; transition: opacity 0.5s ease;
+    }
+    #landingPage.visible { display: block; }
+    #landingPage.fade-out { opacity: 0; pointer-events: none; }
+    .landing-hero {
+      min-height: 100vh; display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      padding:40px 24px; text-align:center; position:relative; overflow:hidden;
+    }
+    .landing-hero::before {
+      content:''; position:absolute; inset:0;
+      background:radial-gradient(ellipse at 50% 30%, rgba(52,152,219,0.12) 0%, transparent 70%);
+      pointer-events:none;
+    }
+    .landing-badge {
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 18px; background:rgba(52,152,219,0.15);
+      border:1px solid rgba(52,152,219,0.35); border-radius:20px;
+      color:#74b9e8; font-family:'Poppins',sans-serif;
+      font-size:11px; font-weight:600; letter-spacing:2px; text-transform:uppercase;
+      margin-bottom:28px; animation:slideIn .8s ease-out .2s both;
+    }
+    .landing-title {
+      font-family:'Poppins',sans-serif; font-size:clamp(52px,10vw,90px);
+      font-weight:800; color:white; letter-spacing:8px; line-height:1;
+      margin-bottom:12px; animation:slideIn .8s ease-out .4s both;
+    }
+    .landing-title span { background:linear-gradient(135deg,#3498db 0%,#27ae60 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .landing-tagline { font-family:'Poppins',sans-serif; font-size:14px; font-weight:500; color:rgba(255,255,255,0.5); letter-spacing:3px; text-transform:uppercase; margin-bottom:48px; animation:slideIn .8s ease-out .6s both; }
+    .landing-stats { display:flex; gap:40px; flex-wrap:wrap; justify-content:center; margin-bottom:52px; animation:slideIn .8s ease-out .7s both; }
+    .landing-stat { text-align:center; }
+    .landing-stat-num { font-family:'Poppins',sans-serif; font-size:28px; font-weight:800; color:#3498db; }
+    .landing-stat-label { font-size:11px; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:1px; margin-top:4px; }
+    .landing-features { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; margin-bottom:52px; animation:slideIn .8s ease-out .8s both; }
+    .landing-feature { display:flex; align-items:center; gap:8px; padding:10px 18px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:rgba(255,255,255,0.7); font-size:12px; font-weight:500; }
+    .landing-enter-btn {
+      font-family:'Poppins',sans-serif; padding:18px 56px;
+      background:linear-gradient(135deg,#3498db 0%,#2980b9 100%);
+      color:white; border:none; border-radius:50px; font-size:14px; font-weight:700;
+      cursor:pointer; letter-spacing:2px; text-transform:uppercase;
+      box-shadow:0 8px 32px rgba(52,152,219,0.4); transition:all .3s ease;
+      animation:slideIn .8s ease-out 1s both; position:relative; overflow:hidden;
+    }
+    .landing-enter-btn:hover { transform:translateY(-3px); box-shadow:0 12px 40px rgba(52,152,219,0.6); }
+    .landing-version { position:absolute; bottom:24px; font-size:11px; color:rgba(255,255,255,0.2); font-family:'Poppins',sans-serif; letter-spacing:1px; }
+
+    /* Observer notice on map */
+    #observerMapNotice { background:#e3f2fd; border:1px solid #90caf9; border-radius:8px; padding:14px; margin-bottom:16px; font-size:13px; color:#1565c0; display:none; }
+    #observerMapNotice.show { display:block; }
+    #observerNearbyCount { font-family:'Poppins',sans-serif; font-size:24px; font-weight:800; color:#1976d2; }
+
+    /* Admin extra tools */
+    .admin-tool-card { background:#fff; border:1px solid #e9ecef; border-radius:12px; padding:20px; transition:all .3s ease; }
+    .admin-tool-card:hover { border-color:#3498db; box-shadow:0 4px 16px rgba(52,152,219,0.15); transform:translateY(-3px); }
+    .admin-stat { font-family:'Poppins',sans-serif; font-size:32px; font-weight:700; color:#2c3e50; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideInRight { from { opacity: 0; transform: translateX(50px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+    @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes sparkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.2); } }
+    @keyframes bounce { 0%, 80%, 100% { transform: translateY(0); } 40% { transform: translateY(-10px); } }
+    
+    header {
+      background: #ffffff;
+      border-bottom: 1px solid #e9ecef;
+      padding: 20px 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+    
+    .header-content {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    
+    .logo-icon {
+      width: 48px;
+      height: 48px;
+      border: 2px solid #3498db;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      animation: pulse 3s ease-in-out infinite;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      color: white;
+    }
+    
+    .logo-text h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: #2c3e50;
+      letter-spacing: 1px;
+    }
+    
+    .logo-text p {
+      color: #7f8c8d;
+      font-size: 12px;
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 500;
+    }
+    
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 20px;
+      background: #e8f5e9;
+      border-radius: 8px;
+      border: 1px solid #81c784;
+    }
+    
+    .status.offline {
+      background: #ffebee;
+      border-color: #e57373;
+    }
+    
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #4caf50;
+      border-radius: 50%;
+      animation: pulse 1s infinite;
+    }
+    
+    .status-dot.offline {
+      background: #e74c3c;
+    }
+    
+    .status-text {
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      color: #2e7d32;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .status-text.offline {
+      color: #c62828;
+    }
+    
+    .download-btn {
+      padding: 10px 20px;
+      background: #27ae60;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .download-btn:hover {
+      background: #229954;
+      box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3);
+      transform: translateY(-2px);
+    }
+    
+    .user-badge {
+      padding: 10px 20px;
+      background: #e3f2fd;
+      border: 1px solid #90caf9;
+      border-radius: 8px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      color: #1976d2;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    nav {
+      max-width: 1600px;
+      margin: 24px auto 0;
+      padding: 0 24px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 12px 24px;
+      background: #ffffff;
+      color: #546e7a;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .nav-btn.active {
+      background: #3498db;
+      border-color: #3498db;
+      color: white;
+      box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+    }
+    
+    .nav-btn:hover:not(.active) {
+      background: #f5f5f5;
+      border-color: #3498db;
+      color: #3498db;
+    }
+    
+    main {
+      max-width: 1600px;
+      margin: 24px auto 0;
+      padding: 0 24px 40px;
+    }
+    
+    .jarvis-panel {
+      background: #ffffff;
+      border: 1px solid #e9ecef;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      border-radius: 12px;
+      padding: 28px;
+      animation: slideIn 0.6s ease-out;
+      position: relative;
+      margin-bottom: 20px;
+    }
+    
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    
+    .stat-card {
+      border-left: 3px solid #3498db;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      transition: all 0.4s ease;
+      position: relative;
+      padding-left: 20px;
+    }
+    
+    .stat-card:hover {
+      transform: translateY(-5px);
+      border-left-color: #27ae60;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    
+    .stat-label {
+      font-family: 'Poppins', sans-serif;
+      color: #7f8c8d;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      letter-spacing: 2px;
+    }
+    
+    .stat-value {
+      font-family: 'Poppins', sans-serif;
+      font-size: 42px;
+      font-weight: 700;
+      color: #2c3e50;
+      line-height: 1;
+    }
+    
+    .stat-icon {
+      font-size: 40px;
+      opacity: 0.3;
+      color: #3498db;
+    }
+    
+    .stat-subtext {
+      color: #95a5a6;
+      font-size: 12px;
+      margin-top: 8px;
+      font-weight: 500;
+    }
+    
+    h2 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #2c3e50;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+    
+    .section-hidden { display: none; }
+    .section-visible { display: block; }
+    
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(10px);
+      z-index: 2000;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .modal.active { display: flex; }
+    
+    .modal-content {
+      max-width: 600px;
+      width: 90%;
+      animation: slideIn 0.6s ease-out;
+    }
+    
+    .character-select {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    
+    .character-card {
+      background: #ffffff;
+      border: 2px solid #e9ecef;
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    
+    .character-card:hover {
+      border-color: #3498db;
+      box-shadow: 0 4px 16px rgba(52, 152, 219, 0.2);
+      transform: translateY(-4px);
+    }
+    
+    .character-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+    }
+    
+    .character-name {
+      font-family: 'Poppins', sans-serif;
+      font-size: 16px;
+      color: #2c3e50;
+      margin-bottom: 8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .character-desc {
+      font-size: 12px;
+      color: #7f8c8d;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    label {
+      display: block;
+      color: #546e7a;
+      margin-bottom: 8px;
+      font-family: 'Poppins', sans-serif;
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    input, select {
+      width: 100%;
+      padding: 12px 16px;
+      background: #f8f9fa;
+      color: #2c3e50;
+      border: 1px solid #dee2e6;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      transition: all 0.3s ease;
+    }
+    
+    input::placeholder {
+      color: #adb5bd;
+    }
+    
+    input:focus, select:focus {
+      background: #ffffff;
+      border-color: #3498db;
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+    }
+    
+    .jarvis-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 14px 28px;
+      background: #3498db;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+    
+    .jarvis-btn:hover:not(:disabled) {
+      background: #2980b9;
+      box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+      transform: translateY(-2px);
+    }
+    
+    .jarvis-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    .jarvis-btn-secondary {
+      background: #27ae60;
+      color: white;
+    }
+    
+    .jarvis-btn-secondary:hover:not(:disabled) {
+      background: #229954;
+      box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3);
+    }
+
+    .jarvis-btn-danger {
+      background: #e74c3c;
+      color: white;
+      padding: 8px 16px;
+      font-size: 10px;
+    }
+
+    .jarvis-btn-danger:hover:not(:disabled) {
+      background: #c0392b;
+      box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
+    }
+    
+    .symptom-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    
+    .symptom-btn {
+      font-family: 'Inter', sans-serif;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 2px solid #e9ecef;
+      background: #ffffff;
+      color: #546e7a;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .symptom-btn.selected {
+      border-color: #27ae60;
+      background: #e8f5e9;
+      color: #27ae60;
+    }
+    
+    .symptom-btn:hover:not(.selected) {
+      background: #f8f9fa;
+      border-color: #3498db;
+      color: #3498db;
+    }
+    
+    .notification {
+      position: fixed;
+      top: 100px;
+      right: 24px;
+      background: #ffffff;
+      padding: 16px 24px;
+      border-radius: 8px;
+      border: 1px solid #e9ecef;
+      color: #2c3e50;
+      font-family: 'Poppins', sans-serif;
+      font-weight: 600;
+      font-size: 12px;
+      animation: slideInRight 0.4s ease;
+      z-index: 1000;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+      max-width: 400px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .notification.success {
+      background: #e8f5e9;
+      border-color: #81c784;
+      color: #2e7d32;
+    }
+    
+    .notification.error {
+      background: #ffebee;
+      border-color: #e57373;
+      color: #c62828;
+    }
+    
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+    
+    th {
+      font-family: 'Poppins', sans-serif;
+      padding: 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      color: #546e7a;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border-bottom: 2px solid #e9ecef;
+      background: #f8f9fa;
+    }
+    
+    td {
+      padding: 14px;
+      border-bottom: 1px solid #f1f3f5;
+      color: #2c3e50;
+      font-size: 13px;
+    }
+    
+    tr:hover {
+      background: #f8f9fa;
+    }
+    
+    .symptom-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      background: #e3f2fd;
+      color: #1976d2;
+      border-radius: 6px;
+      margin-right: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      border: 1px solid #90caf9;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .severity-badge {
+      font-family: 'Poppins', sans-serif;
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 10px;
+      border: 2px solid;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .severity-high {
+      background: #ffebee;
+      color: #c62828;
+      border-color: #e57373;
+    }
+    
+    .severity-medium {
+      background: #fff3e0;
+      color: #e65100;
+      border-color: #ffb74d;
+    }
+    
+    .severity-low {
+      background: #e8f5e9;
+      color: #2e7d32;
+      border-color: #81c784;
+    }
+    
+    #map {
+      height: 400px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      border: 1px solid #e9ecef;
+    }
+    
+    .location-detect-btn {
+      background: #3498db;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.3s ease;
+    }
+    
+    .location-detect-btn:hover {
+      background: #2980b9;
+      box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+    }
+    
+    .location-detect-btn:disabled {
+      background: #95a5a6;
+      cursor: not-allowed;
+    }
+    
+    .location-info {
+      background: #e3f2fd;
+      padding: 12px;
+      border-radius: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+      border: 1px solid #90caf9;
+      display: none;
+    }
+    
+    .location-info.show {
+      display: block;
+    }
+    
+    .chart-container {
+      position: relative;
+      height: 300px;
+      margin-top: 20px;
+    }
+
+    .error-msg {
+      color: #e74c3c;
+      background: #ffebee;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin-top: 12px;
+      text-align: center;
+      display: none;
+      border: 1px solid #e57373;
+    }
+
+    .security-note {
+      margin-top: 20px;
+      padding: 20px;
+      background: #fff3e0;
+      border-left: 4px solid #f57c00;
+      border-radius: 8px;
+    }
+
+    .security-note strong {
+      color: #e65100;
+      font-family: 'Poppins', sans-serif;
+      font-size: 14px;
+    }
+
+    .security-note p {
+      color: #7f8c8d;
+      margin-top: 8px;
+      font-size: 13px;
+    }
+
+    .ai-doctor-avatar {
+      width: 120px;
+      height: 120px;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 64px;
+      position: relative;
+      animation: float 3s ease-in-out infinite;
+      box-shadow: 0 8px 24px rgba(52, 152, 219, 0.3);
+      border: 4px solid #ffffff;
+    }
+    
+    .ai-doctor-avatar::before {
+      content: '';
+      position: absolute;
+      width: 140px;
+      height: 140px;
+      border: 2px solid #e3f2fd;
+      border-radius: 50%;
+      animation: rotate 10s linear infinite;
+      border-top-color: #3498db;
+      border-right-color: transparent;
+    }
+    
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      border-radius: 20px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: white;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+    }
+    
+    .ai-badge::before {
+      content: '⚡';
+      animation: sparkle 2s ease-in-out infinite;
+    }
+    
+    .protocol-card {
+      background: #ffffff;
+      border: 1px solid #e9ecef;
+      border-radius: 12px;
+      padding: 24px;
+      transition: all 0.4s ease;
+      position: relative;
+    }
+    
+    .protocol-card:hover {
+      transform: translateY(-5px);
+      border-color: #3498db;
+      box-shadow: 0 8px 24px rgba(52, 152, 219, 0.15);
+    }
+    
+    .protocol-card.do-card {
+      border-left: 4px solid #27ae60;
+    }
+    
+    .protocol-card.dont-card {
+      border-left: 4px solid #e74c3c;
+    }
+
+    .language-selector {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    
+    .language-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 10px 20px;
+      background: #ffffff;
+      color: #546e7a;
+      border: 2px solid #e9ecef;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    
+    .language-btn:hover {
+      border-color: #3498db;
+      color: #3498db;
+      transform: translateY(-2px);
+    }
+    
+    .language-btn.active {
+      background: #3498db;
+      border-color: #3498db;
+      color: white;
+      box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+    }
+
+    .ai-thinking {
+      display: inline-flex;
+      gap: 4px;
+      margin-left: 8px;
+    }
+    
+    .ai-thinking span {
+      width: 6px;
+      height: 6px;
+      background: #3498db;
+      border-radius: 50%;
+      animation: bounce 1.4s ease-in-out infinite;
+    }
+    
+    .ai-thinking span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    
+    .ai-thinking span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+    
+    /* Chatbot Styles */
+    .chat-message {
+      animation: slideIn 0.3s ease-out;
+    }
+    
+    .bot-message {
+      margin-bottom: 16px;
+      padding: 16px;
+      background: white;
+      border-radius: 12px;
+      border-left: 4px solid #3498db;
+    }
+    
+    .user-message {
+      margin-bottom: 16px;
+      padding: 16px;
+      background: #e3f2fd;
+      border-radius: 12px;
+      border-left: 4px solid #2196f3;
+      text-align: right;
+    }
+    
+    .quick-topic-btn {
+      padding: 8px 16px;
+      background: white;
+      color: #856404;
+      border: 2px solid #ffc107;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      font-family: 'Poppins', sans-serif;
+    }
+    
+    .quick-topic-btn:hover {
+      background: #ffc107;
+      color: white;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(255, 193, 7, 0.3);
+    }
+    
+    #chatMessages::-webkit-scrollbar {
+      width: 8px;
+    }
+    
+    #chatMessages::-webkit-scrollbar-track {
+      background: #f1f1f1;
+      border-radius: 4px;
+    }
+    
+    #chatMessages::-webkit-scrollbar-thumb {
+      background: #3498db;
+      border-radius: 4px;
+    }
+    
+    #chatMessages::-webkit-scrollbar-thumb:hover {
+      background: #2980b9;
+    }
+    
+    /* Floating Chatbot Styles */
+    .chatbot-toggle {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      width: 70px;
+      height: 70px;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(52, 152, 219, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      transition: all 0.3s ease;
+      z-index: 999;
+      animation: float 3s ease-in-out infinite;
+    }
+    
+    .chatbot-toggle:hover {
+      transform: scale(1.1) translateY(-5px);
+      box-shadow: 0 12px 32px rgba(52, 152, 219, 0.6);
+    }
+    
+    .chatbot-toggle.active {
+      background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+    }
+    
+    .chatbot-popup {
+      position: fixed;
+      bottom: 120px;
+      right: 30px;
+      width: 420px;
+      max-height: 650px;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      display: none;
+      flex-direction: column;
+      z-index: 998;
+      animation: slideInRight 0.4s ease-out;
+      overflow: hidden;
+    }
+    
+    .chatbot-popup.active {
+      display: flex;
+    }
+    
+    .chatbot-header {
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      color: white;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-radius: 20px 20px 0 0;
+    }
+    
+    .chatbot-header h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    
+    .chatbot-close {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      color: white;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+    
+    .chatbot-close:hover {
+      background: rgba(255, 255, 255, 0.3);
+      transform: rotate(90deg);
+    }
+    
+    .chatbot-body {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      background: #f8f9fa;
+    }
+    
+    .chatbot-footer {
+      padding: 16px 20px;
+      background: white;
+      border-top: 1px solid #e9ecef;
+    }
+    
+    @media (max-width: 768px) {
+      .stats-grid, .character-select { grid-template-columns: 1fr; }
+      .symptom-grid { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+      .header-content { flex-direction: column; text-align: center; }
+      nav { overflow-x: auto; flex-wrap: nowrap; }
+      #map { height: 300px; }
+      .logo-text h1 { font-size: 24px; }
+      .ai-doctor-avatar { width: 80px; height: 80px; font-size: 48px; }
+      .ai-doctor-avatar::before { width: 100px; height: 100px; }
+      #chatMessages { height: 300px; }
+      
+      .chatbot-popup {
+        width: calc(100vw - 40px);
+        right: 20px;
+        bottom: 100px;
+        max-height: 500px;
+      }
+      
+      .chatbot-toggle {
+        width: 60px;
+        height: 60px;
+        font-size: 30px;
+        bottom: 20px;
+        right: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ═══ LOADING SCREEN ═══ -->
+  <div id="loadingScreen">
+    <div class="loading-logo">
+      <div class="loading-ring"></div>
+      ◈
+    </div>
+    <div class="loading-title">A.I.S.H</div>
+    <div class="loading-subtitle">AI Health Monitoring System</div>
+    <div class="loading-progress-wrap">
+      <div class="loading-progress-bar" id="loadingBar"></div>
+    </div>
+    <div class="loading-status" id="loadingStatus">
+      Initializing system<span class="loading-dots"><span></span><span></span><span></span></span>
+    </div>
+  </div>
+
+  <!-- ═══ LANDING PAGE ═══ -->
+  <div id="landingPage">
+    <div class="landing-hero">
+      <div class="landing-badge">⚡ AI-Powered Disease Surveillance</div>
+      <div class="landing-title"><span>A.I.S.H</span></div>
+      <div class="landing-tagline">Artificial Intelligence — Surveillance — Health</div>
+
+      <div class="landing-stats">
+        <div class="landing-stat">
+          <div class="landing-stat-num" id="landingTotalCases">—</div>
+          <div class="landing-stat-label">Cases Tracked</div>
+        </div>
+        <div class="landing-stat">
+          <div class="landing-stat-num" id="landingActiveCases">—</div>
+          <div class="landing-stat-label">Active Now</div>
+        </div>
+        <div class="landing-stat">
+          <div class="landing-stat-num" id="landingAreas">—</div>
+          <div class="landing-stat-label">Monitored Areas</div>
+        </div>
+        <div class="landing-stat">
+          <div class="landing-stat-num">24/7</div>
+          <div class="landing-stat-label">Monitoring</div>
+        </div>
+      </div>
+
+      <div class="landing-features">
+        <div class="landing-feature"><span>🗺️</span> Live Map Surveillance</div>
+        <div class="landing-feature"><span>🤖</span> AI Analytics Engine</div>
+        <div class="landing-feature"><span>💬</span> Multilingual Chatbot</div>
+        <div class="landing-feature"><span>📊</span> Real-time Outbreak Trends</div>
+        <div class="landing-feature"><span>🔒</span> Role-based Access Control</div>
+        <div class="landing-feature"><span>📱</span> Works Offline</div>
+      </div>
+
+      <button class="landing-enter-btn" onclick="enterSystem()">
+        Enter System →
+      </button>
+
+      <div class="landing-version">AISH Health v2.0 · MongoDB Edition</div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div id="loginModal" class="modal">
+    <div class="modal-content">
+      <div class="jarvis-panel">
+        <h2 style="font-size: 24px; margin-bottom: 10px; text-align: center;">🔒 SYSTEM ACCESS REQUIRED</h2>
+        <p style="color: #7f8c8d; font-size: 14px; margin-bottom: 32px; text-align: center;">Select your access level to continue</p>
+        
+        <div class="character-select" id="characterSelect">
+          <div class="character-card" data-role="doctor">
+            <div class="character-icon">⚕️</div>
+            <div class="character-name">Medical Officer</div>
+            <div class="character-desc">Healthcare provider access</div>
+          </div>
+          
+          <div class="character-card" data-role="viewer">
+            <div class="character-icon">👁️</div>
+            <div class="character-name">Observer</div>
+            <div class="character-desc">Read-only monitoring</div>
+          </div>
+          
+          <div class="character-card" data-role="admin">
+            <div class="character-icon">⚙️</div>
+            <div class="character-name">Administrator</div>
+            <div class="character-desc">Full system control</div>
+          </div>
+        </div>
+        
+        <!-- Doctor Login / Register Form -->
+        <div id="doctorLoginForm" style="display: none; margin-top: 28px;">
+          <button id="backBtnDoctor" class="jarvis-btn jarvis-btn-secondary" style="width: 100%; margin-bottom: 20px;">← Return to Selection</button>
+
+          <!-- Tab switcher -->
+          <div style="display: flex; gap: 8px; margin-bottom: 24px;">
+            <button id="showLoginTab" onclick="showDoctorTab('login')" class="jarvis-btn" style="flex:1;">🔑 Login</button>
+            <button id="showRegisterTab" onclick="showDoctorTab('register')" class="jarvis-btn" style="flex:1; background:#e9ecef; color:#546e7a;">📝 Register</button>
+          </div>
+
+          <!-- LOGIN TAB -->
+          <div id="doctorLoginTab">
+            <div class="form-group">
+              <label>⚕️ Select Your Name</label>
+              <select id="doctorSelect">
+                <option value="">-- Select your name --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>🔐 Password</label>
+              <input type="password" id="doctorPassword" placeholder="Enter your password">
+            </div>
+            <div class="error-msg" id="doctorError">❌ Wrong password. Please try again.</div>
+            <button class="jarvis-btn" id="doctorLoginBtn" style="width: 100%;">Authenticate</button>
+            <p style="color: #95a5a6; font-size: 11px; margin-top: 14px; text-align: center;">
+              New here? Click <strong>Register</strong> above to create your account.
+            </p>
+          </div>
+
+          <!-- REGISTER TAB -->
+          <div id="doctorRegisterTab" style="display:none;">
+            <div class="form-group">
+              <label>⚕️ Your Name</label>
+              <input type="text" id="registerName" placeholder="e.g. Priya  (Dr. added automatically)">
+            </div>
+            <div class="form-group">
+              <label>🔐 Create Password</label>
+              <input type="password" id="registerPassword" placeholder="Minimum 6 characters">
+            </div>
+            <div class="form-group">
+              <label>🔐 Confirm Password</label>
+              <input type="password" id="registerConfirm" placeholder="Re-enter your password">
+            </div>
+            <div class="error-msg" id="registerError">❌ Error.</div>
+            <div id="registerSuccess" style="display:none; color:#27ae60; background:#e8f5e9; padding:12px; border-radius:8px; font-size:13px; margin-bottom:12px; border:1px solid #81c784; text-align:center;">
+              ✓ Account created! Switch to Login tab to sign in.
+            </div>
+            <button class="jarvis-btn jarvis-btn-secondary" id="doctorRegisterBtn" style="width: 100%;">Create Account</button>
+          </div>
+        </div>
+
+        <!-- Admin Login Form -->
+        <div id="adminLoginForm" style="display: none; margin-top: 28px;">
+          <button id="backBtnAdmin" class="jarvis-btn jarvis-btn-secondary" style="width: 100%; margin-bottom: 20px;">← Return to Selection</button>
+          <div class="form-group">
+            <label>⚙️ Admin Username</label>
+            <input type="text" id="adminUsername" placeholder="Enter admin username">
+          </div>
+          <div class="form-group">
+            <label>🔐 Admin Password</label>
+            <input type="password" id="adminPassword" placeholder="Enter admin password">
+          </div>
+          <div class="error-msg" id="adminError">❌ Invalid admin credentials. Access denied.</div>
+          <button class="jarvis-btn" id="adminLoginBtn" style="width: 100%;">Authenticate</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <div class="header-content">
+      <div class="logo">
+        <div class="logo-icon">◈</div>
+        <div class="logo-text">
+          <h1>A.I.S.H</h1>
+          <p>AI Health Monitoring System</p>
+        </div>
+      </div>
+      <div class="status" id="systemStatus">
+        <div class="status-dot" id="statusDot"></div>
+        <div class="status-text" id="statusText">Connecting...</div>
+      </div>
+      <div class="user-badge" id="userBadge">
+        <span id="userIcon">◉</span>
+        <span id="userName">User</span>
+        <button id="switchRoleBtn" style="background: none; border: none; color: #3498db; cursor: pointer; font-size: 18px; margin-left: 8px;" title="Switch Role">⟲</button>
+        <button id="logoutBtn" style="background: none; border: none; color: #e74c3c; cursor: pointer; font-size: 18px; margin-left: 8px;" title="Logout">⊗</button>
+      </div>
+      <button class="download-btn" onclick="downloadDashboard()">
+        📊 Download Dashboard
+      </button>
+      <button class="download-btn" onclick="downloadRegistry()">
+        📋 Download Registry
+      </button>
+    </div>
+  </header>
+
+  <nav>
+    <button class="nav-btn active" data-tab="dashboard">◈ Dashboard</button>
+    <button class="nav-btn" data-tab="report">⊕ Report Case</button>
+    <button class="nav-btn" data-tab="water">≋ Water Sources</button>
+    <button class="nav-btn" data-tab="analytics">◬ Analytics</button>
+    <button class="nav-btn" data-tab="protocols">⚕ Protocols</button>
+    <button class="nav-btn" id="adminBtn" data-tab="admin" style="display: none;">⚙ Admin Panel</button>
+  </nav>
+
+  <main>
+    <!-- Dashboard -->
+    <div id="dashboard" class="section-visible">
+      <div class="stats-grid">
+        <div class="jarvis-panel stat-card">
+          <div>
+            <div class="stat-label">Total Cases</div>
+            <div class="stat-value" id="totalCases">24</div>
+            <div class="stat-subtext"><span id="activeCases">8</span> currently active</div>
+          </div>
+          <div class="stat-icon">◈</div>
+        </div>
+        <div class="jarvis-panel stat-card">
+          <div>
+            <div class="stat-label">Critical Status</div>
+            <div class="stat-value" id="criticalCases">6</div>
+            <div class="stat-subtext">Immediate attention required</div>
+          </div>
+          <div class="stat-icon">⚠</div>
+        </div>
+        <div class="jarvis-panel stat-card">
+          <div>
+            <div class="stat-label">Recovered</div>
+            <div class="stat-value" id="recoveredCases">14</div>
+            <div class="stat-subtext">Treatment completed</div>
+          </div>
+          <div class="stat-icon">✓</div>
+        </div>
+        <div class="jarvis-panel stat-card">
+          <div>
+            <div class="stat-label">Affected Areas</div>
+            <div class="stat-value" id="affectedAreas">4</div>
+            <div class="stat-subtext">High-risk zones identified</div>
+          </div>
+          <div class="stat-icon">▣</div>
+        </div>
+      </div>
+
+      <div class="jarvis-panel">
+        <h2>Case Registry</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Location</th>
+              <th>Symptoms</th>
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th id="actionsHeader" style="display: none;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="caseTableBody">
+            <tr class="default-case">
+              <td><strong>Priya</strong><br><span style="color: #95a5a6;">Age: 28</span></td>
+              <td>Imphal</td>
+              <td><span class="symptom-badge">Vomiting</span><span class="symptom-badge">Abdominal Pain</span></td>
+              <td><span class="severity-badge severity-high">Critical</span></td>
+              <td><span style="color: #e74c3c; font-weight: 700;">Active</span></td>
+              <td>Oct 16</td>
+              <td></td>
+            </tr>
+            <tr class="default-case">
+              <td><strong>Lakshmi</strong><br><span style="color: #95a5a6;">Age: 31</span></td>
+              <td>Aizawl</td>
+              <td><span class="symptom-badge">Fever</span><span class="symptom-badge">Nausea</span></td>
+              <td><span class="severity-badge severity-high">Critical</span></td>
+              <td><span style="color: #e74c3c; font-weight: 700;">Active</span></td>
+              <td>Oct 17</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Report Case -->
+    <div id="report" class="section-hidden">
+
+      <!-- Observer blocked message -->
+      <div id="reportBlockedMessage" style="display:none;">
+        <div class="jarvis-panel">
+          <div class="observer-blocked">
+            <div class="blocked-icon">🔒</div>
+            <h3>Access Restricted</h3>
+            <p>Observers cannot report cases.<br>This feature is only available for <strong>Medical Officers</strong> and <strong>Administrators</strong>.</p>
+            <button class="jarvis-btn" onclick="document.getElementById('logoutBtn').click()">Switch to Medical Officer Login</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actual report form (hidden for observers) -->
+      <div id="reportFormContainer" style="max-width: 900px; margin: 0 auto;">
+        <div class="jarvis-panel">
+          <h2 style="font-size: 24px; margin-bottom: 10px;">⊕ New Case Report</h2>
+          <p style="color: #7f8c8d; margin-bottom: 16px; font-size: 13px;">Enter patient information and symptoms</p>
+          
+          <form id="reportForm">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+              <div class="form-group">
+                <label>Patient Name *</label>
+                <input type="text" id="patientName" required placeholder="Enter full name">
+              </div>
+              <div class="form-group">
+                <label>Age *</label>
+                <input type="number" id="patientAge" required placeholder="Age" min="0" max="120">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Location *</label>
+              <input type="text" id="patientLocation" required placeholder="City or village">
+              <button type="button" class="location-detect-btn" id="detectLocationBtn" onclick="detectLocation()">
+                📍 Detect My Location
+              </button>
+              <div class="location-info" id="locationInfo"></div>
+              <input type="hidden" id="patientLat">
+              <input type="hidden" id="patientLng">
+            </div>
+            <div class="form-group">
+              <label>Symptoms (Select all applicable) *</label>
+              <div class="symptom-grid" id="symptomGrid">
+                <button type="button" class="symptom-btn" data-symptom="Diarrhea">Diarrhea</button>
+                <button type="button" class="symptom-btn" data-symptom="Vomiting">Vomiting</button>
+                <button type="button" class="symptom-btn" data-symptom="Fever">Fever</button>
+                <button type="button" class="symptom-btn" data-symptom="Abdominal Pain">Abd. Pain</button>
+                <button type="button" class="symptom-btn" data-symptom="Nausea">Nausea</button>
+                <button type="button" class="symptom-btn" data-symptom="Dehydration">Dehydration</button>
+              </div>
+              <input type="hidden" id="selectedSymptoms" value="">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+              <div class="form-group">
+                <label>Water Source *</label>
+                <select id="waterSource" required>
+                  <option value="">Select source</option>
+                  <option value="Well">Well</option>
+                  <option value="River">River</option>
+                  <option value="Pond">Pond</option>
+                  <option value="Tap Water">Tap Water</option>
+                  <option value="Rainwater">Rainwater</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Severity Level</label>
+                <select id="severity">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">Critical</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="jarvis-btn" style="width: 100%; margin-top: 12px;">Submit Report</button>
+          </form>
+        </div>
+      </div><!-- end reportFormContainer -->
+    </div>
+
+    <!-- Water Sources -->
+    <div id="water" class="section-hidden">
+      <h2 style="font-size: 24px; margin-bottom: 28px;">≋ Water Source Monitoring</h2>
+
+      <!-- Observer privacy notice -->
+      <div id="observerMapNotice" class="jarvis-panel">
+        <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+          <div style="font-size:40px;">🔒</div>
+          <div>
+            <div style="font-family:'Poppins',sans-serif; font-size:14px; font-weight:700; color:#1976d2; margin-bottom:6px;">Observer View — Privacy Protected</div>
+            <p style="font-size:13px; color:#546e7a; margin:0;">You can see the map and outbreak zones, but patient names and personal details are restricted to Medical Officers and Admins.</p>
+          </div>
+          <div style="margin-left:auto; text-align:center;">
+            <div id="observerNearbyCount">—</div>
+            <div style="font-size:11px; color:#7f8c8d; text-transform:uppercase; letter-spacing:1px;">cases near you</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="jarvis-panel">
+        <h2>Geographic Distribution</h2>
+        <div id="map"></div>
+      </div>
+    </div>
+
+    <!-- Analytics -->
+    <div id="analytics" class="section-hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; flex-wrap: wrap; gap: 16px;">
+        <div>
+          <h2 style="font-size: 24px; margin-bottom: 8px;">◬ AI Analytics Engine</h2>
+          <p style="font-size: 13px; color: #7f8c8d;">Real-time analysis from live database</p>
+        </div>
+        <div class="ai-badge">AI-Powered Predictions</div>
+      </div>
+
+      <!-- AI Insights Cards — filled by updateAnalytics() -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 28px;">
+        <div class="protocol-card" id="riskCard" style="background: linear-gradient(135deg, #ffebee 0%, #ffffff 100%);">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 16px;">
+            <div>
+              <div style="font-family: 'Poppins', sans-serif; font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Risk Level</div>
+              <div id="riskLevel" style="font-family: 'Poppins', sans-serif; font-size: 32px; color: #e74c3c; font-weight: 700;">—</div>
+            </div>
+            <div style="font-size: 48px; opacity: 0.6; animation: pulse 2s ease-in-out infinite;">⚠️</div>
+          </div>
+          <div id="riskDesc" style="font-size: 13px; color: #546e7a; line-height: 1.6;">Loading...</div>
+        </div>
+
+        <div class="protocol-card" style="background: linear-gradient(135deg, #e8f5e9 0%, #ffffff 100%);">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 16px;">
+            <div>
+              <div style="font-family: 'Poppins', sans-serif; font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Next Week Forecast</div>
+              <div id="forecastNum" style="font-family: 'Poppins', sans-serif; font-size: 32px; color: #27ae60; font-weight: 700;">—</div>
+            </div>
+            <div style="font-size: 48px; opacity: 0.6; animation: pulse 2s ease-in-out infinite;">📈</div>
+          </div>
+          <div id="forecastDesc" style="font-size: 13px; color: #546e7a; line-height: 1.6;">Loading...</div>
+        </div>
+
+        <div class="protocol-card" style="background: linear-gradient(135deg, #fff3e0 0%, #ffffff 100%);">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 16px;">
+            <div>
+              <div style="font-family: 'Poppins', sans-serif; font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Top Risk Factor</div>
+              <div id="topRiskFactor" style="font-family: 'Poppins', sans-serif; font-size: 20px; color: #f57c00; font-weight: 700;">—</div>
+            </div>
+            <div style="font-size: 48px; opacity: 0.6; animation: pulse 2s ease-in-out infinite;">🪣</div>
+          </div>
+          <div id="topRiskDesc" style="font-size: 13px; color: #546e7a; line-height: 1.6;">Loading...</div>
+        </div>
+      </div>
+
+      <!-- Chart Section -->
+      <div class="jarvis-panel">
+        <h2>Case Trend Analysis</h2>
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+        <div style="margin-top: 20px; padding: 16px; background: #f8f9fa; border-radius: 8px; border-left: 4px solid #3498db;">
+          <div style="font-family: 'Poppins', sans-serif; font-size: 11px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+            🤖 AI Analysis
+          </div>
+          <div id="aiAnalysisText" style="font-size: 14px; color: #2c3e50; line-height: 1.6;">Loading analysis...</div>
+        </div>
+      </div>
+
+      <!-- Geographic Heat Analysis — filled by updateAnalytics() -->
+      <div class="jarvis-panel" style="margin-top: 28px;">
+        <h2 style="margin-bottom: 20px;">Geographic Heat Analysis</h2>
+        <div id="heatGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+          <div style="text-align:center; color:#95a5a6; padding:32px; font-family:'Poppins',sans-serif; grid-column:1/-1;">
+            Loading location data...
+          </div>
+        </div>
+        <div style="margin-top: 24px; padding: 20px; background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e9 100%); border-radius: 12px; border: 1px solid #90caf9;">
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+            <div style="font-size: 32px; animation: float 3s ease-in-out infinite;">🤖</div>
+            <div style="font-family: 'Poppins', sans-serif; font-size: 14px; color: #2c3e50; font-weight: 700;">AI Recommendation</div>
+          </div>
+          <div id="aiRecommendation" style="font-size: 14px; color: #546e7a; line-height: 1.6;">Loading recommendations...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Protocols -->
+    <div id="protocols" class="section-hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; flex-wrap: wrap; gap: 16px;">
+        <div>
+          <h2 style="font-size: 24px; margin-bottom: 8px;">🤖 AI Health Protocols</h2>
+          <p style="font-size: 13px; color: #7f8c8d;">Powered by AISH Intelligence Engine</p>
+        </div>
+        <div class="language-selector">
+          <button class="language-btn active" onclick="changeLanguage('english')">English</button>
+          <button class="language-btn" onclick="changeLanguage('tamil')">தமிழ்</button>
+          <button class="language-btn" onclick="changeLanguage('malayalam')">മലയാളം</button>
+          <button class="language-btn" onclick="changeLanguage('hindi')">हिन्दी</button>
+          <button class="language-btn" onclick="changeLanguage('bengali')">বাংলা</button>
+        </div>
+      </div>
+      <div class="jarvis-panel">
+        <div id="protocolsContent"></div>
+      </div>
+    </div>
+
+    <!-- Admin Panel -->
+    <div id="admin" class="section-hidden">
+      <div class="jarvis-panel" style="margin-bottom:20px;">
+        <h2>⚙️ System Administration</h2>
+        <p style="color:#7f8c8d; margin-bottom:24px; font-size:13px;">Full administrator privileges active. All actions are logged.</p>
+
+        <!-- Quick Stats -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin-bottom:28px;">
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-size:11px; color:#7f8c8d; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Total Cases</div>
+            <div class="admin-stat" id="adminTotalCases">0</div>
+          </div>
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-size:11px; color:#7f8c8d; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Active Cases</div>
+            <div class="admin-stat" id="adminActiveCases">0</div>
+          </div>
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-size:11px; color:#7f8c8d; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Registered Doctors</div>
+            <div class="admin-stat" id="adminDoctorCount">—</div>
+          </div>
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-size:11px; color:#7f8c8d; text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Duplicates Detected</div>
+            <div class="admin-stat" id="adminDuplicateCount">0</div>
+          </div>
+        </div>
+
+        <!-- Admin Actions -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:28px;">
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">🧹 Deduplicate Cases</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">Remove duplicate entries caused by sync issues. Keeps the most recent copy of each patient.</p>
+            <button class="jarvis-btn" onclick="adminDeduplicateCases()" style="width:100%;">Run Deduplication</button>
+          </div>
+
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">🔄 Force Sync</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">Re-fetch all cases from the database to resolve any display issues.</p>
+            <button class="jarvis-btn jarvis-btn-secondary" onclick="adminForceSync()" style="width:100%;">Force Refresh</button>
+          </div>
+
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">👥 Manage Doctors</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">View and delete registered medical officer accounts.</p>
+            <button class="jarvis-btn" onclick="adminLoadDoctors()" style="width:100%;">View All Doctors</button>
+          </div>
+
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">🗑️ Bulk Delete</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">Delete all Recovered cases to clean up the registry. This cannot be undone.</p>
+            <button class="jarvis-btn jarvis-btn-danger" onclick="adminDeleteRecovered()" style="width:100%; padding:12px 24px; font-size:11px;">Delete All Recovered</button>
+          </div>
+
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">📋 Mark All Active → Recovered</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">Bulk-close all active cases (e.g. after outbreak resolved).</p>
+            <button class="jarvis-btn" onclick="adminCloseAllActive()" style="width:100%; background:#f57c00;">Mark All Recovered</button>
+          </div>
+
+          <div class="admin-tool-card">
+            <div style="font-family:'Poppins',sans-serif; font-weight:700; font-size:14px; color:#2c3e50; margin-bottom:8px;">📊 Export Full Audit Log</div>
+            <p style="font-size:13px; color:#7f8c8d; margin-bottom:16px;">Download a complete CSV of all cases with timestamps and reporter info.</p>
+            <button class="jarvis-btn jarvis-btn-secondary" onclick="downloadRegistry()" style="width:100%;">Export CSV</button>
+          </div>
+        </div>
+
+        <!-- Doctor List Table -->
+        <div id="adminDoctorTable" style="display:none; margin-top:20px;">
+          <h2 style="margin-bottom:16px;">👥 User Management <span id="pendingBadge" style="display:none;background:#fff3e0;color:#f57c00;border:1px solid #ffb74d;padding:4px 12px;border-radius:12px;font-size:12px;font-weight:700;margin-left:8px;">⏳ Pending</span></h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status / Role</th>
+                <th>History</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminDoctorTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="security-note">
+          <strong>🔒 Security Note:</strong>
+          <p>All delete and bulk actions require explicit confirmation and are logged for audit purposes. Case deletions are permanent and cannot be undone.</p>
+        </div>
+      </div>
+
+      <!-- Full Case Registry for Admin -->
+      <div class="jarvis-panel">
+        <h2>📋 Full Case Registry (Admin View)</h2>
+        <p style="color:#7f8c8d; font-size:13px; margin-bottom:16px;">Edit or delete any case directly from here.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Location</th>
+              <th>Symptoms</th>
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th>Reported By</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminCaseTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Floating Chatbot Toggle Button -->
+  <button class="chatbot-toggle" id="chatbotToggle" onclick="toggleChatbot()">
+    🤖
+  </button>
+
+  <!-- Floating Chatbot Popup -->
+  <div class="chatbot-popup" id="chatbotPopup">
+    <div class="chatbot-header">
+      <h3>🤖 AISH Health Assistant</h3>
+      <button class="chatbot-close" onclick="toggleChatbot()">✕</button>
+    </div>
+    
+    <div class="chatbot-body">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <div class="ai-badge" style="display: inline-block;">⚡ AI ACTIVE</div>
+        <p style="color: #7f8c8d; font-size: 13px; margin-top: 8px;">Multilingual AI-Powered Health Support</p>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label style="font-weight: 600; color: #2c3e50; font-size: 12px; margin-bottom: 8px; display: block;">Select Language:</label>
+        <div class="language-selector" style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button class="language-btn active" id="chatLangEn" onclick="setChatLanguage('en')" style="padding: 6px 12px; font-size: 11px;">English</button>
+          <button class="language-btn" id="chatLangHi" onclick="setChatLanguage('hi')" style="padding: 6px 12px; font-size: 11px;">हिंदी</button>
+          <button class="language-btn" id="chatLangTa" onclick="setChatLanguage('ta')" style="padding: 6px 12px; font-size: 11px;">தமிழ்</button>
+          <button class="language-btn" id="chatLangTe" onclick="setChatLanguage('te')" style="padding: 6px 12px; font-size: 11px;">తెలుగు</button>
+          <button class="language-btn" id="chatLangBn" onclick="setChatLanguage('bn')" style="padding: 6px 12px; font-size: 11px;">বাংলা</button>
+        </div>
+      </div>
+
+      <div id="chatMessages" style="background: #ffffff; border-radius: 12px; padding: 16px; height: 300px; overflow-y: auto; margin-bottom: 16px; border: 1px solid #e9ecef;">
+        <div class="chat-message bot-message" style="margin-bottom: 12px; padding: 12px; background: #e3f2fd; border-radius: 12px; border-left: 4px solid #3498db;">
+          <div style="font-weight: 600; color: #3498db; margin-bottom: 6px; font-size: 12px;">🤖 AISH Assistant</div>
+          <div style="color: #2c3e50; font-size: 13px; line-height: 1.5;">Hello! I'm AISH, your health monitoring assistant. I can help you with:<br><br>
+            • Understanding waterborne diseases<br>
+            • Prevention guidelines<br>
+            • Treatment protocols<br>
+            • Symptom identification<br>
+            • Emergency contacts<br><br>
+            How can I assist you today?
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 16px; padding: 12px; background: #fff3cd; border-left: 3px solid #ffc107; border-radius: 8px;">
+        <div style="font-weight: 600; color: #856404; font-size: 11px; margin-bottom: 8px;">💡 Quick Topics</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button class="quick-topic-btn" onclick="askQuickQuestion('What is cholera?')" style="padding: 6px 12px; font-size: 11px;">Cholera</button>
+          <button class="quick-topic-btn" onclick="askQuickQuestion('How to prevent waterborne diseases?')" style="padding: 6px 12px; font-size: 11px;">Prevention</button>
+          <button class="quick-topic-btn" onclick="askQuickQuestion('What are symptoms of typhoid?')" style="padding: 6px 12px; font-size: 11px;">Typhoid</button>
+          <button class="quick-topic-btn" onclick="askQuickQuestion('Emergency contacts')" style="padding: 6px 12px; font-size: 11px;">Emergency</button>
+        </div>
+      </div>
+    </div>
+    
+    <div class="chatbot-footer">
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="chatInput" placeholder="Type your health question..." style="flex: 1; padding: 10px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 13px; font-family: 'Inter', sans-serif;" onkeypress="if(event.key==='Enter') sendChatMessage()">
+        <button onclick="sendChatMessage()" style="padding: 10px 20px; background: linear-gradient(135deg, #3498db 0%, #2980b9 100%); color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px; transition: all 0.3s ease; font-family: 'Poppins', sans-serif;">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Case Modal -->
+  <div id="editCaseModal" class="modal">
+    <div class="modal-content">
+      <div class="jarvis-panel">
+        <h2 style="font-size: 24px; margin-bottom: 20px; text-align: center;">✏️ Edit Case</h2>
+        <form id="editCaseForm">
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Patient Name:</label>
+            <input type="text" id="editPatientName" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Age:</label>
+            <input type="number" id="editPatientAge" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Location:</label>
+            <input type="text" id="editPatientLocation" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Symptoms:</label>
+            <textarea id="editPatientSymptoms" required rows="3" style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif; resize: vertical;"></textarea>
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Water Source:</label>
+            <select id="editWaterSource" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+              <option value="Well">Well</option>
+              <option value="River">River</option>
+              <option value="Pond">Pond</option>
+              <option value="Municipal">Municipal Supply</option>
+              <option value="Borewell">Borewell</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Severity:</label>
+            <select id="editSeverity" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="font-weight: 600; color: #2c3e50; font-size: 13px; margin-bottom: 8px; display: block;">Status:</label>
+            <select id="editStatus" required style="width: 100%; padding: 12px; border: 2px solid #e9ecef; border-radius: 8px; font-size: 14px; font-family: 'Inter', sans-serif;">
+              <option value="Active">Active</option>
+              <option value="Recovered">Recovered</option>
+              <option value="Under Treatment">Under Treatment</option>
+            </select>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <button type="submit" class="jarvis-btn jarvis-btn-primary" style="flex: 1;">💾 Save Changes</button>
+            <button type="button" onclick="closeEditModal()" class="jarvis-btn jarvis-btn-secondary" style="flex: 1;">❌ Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ══════════════════════════════════════════════════
+    // LOADING SCREEN + LANDING PAGE
+    // ══════════════════════════════════════════════════
+    const loadingSteps = [
+      { pct: 20, msg: 'Loading AI engine' },
+      { pct: 45, msg: 'Connecting to database' },
+      { pct: 65, msg: 'Loading case registry' },
+      { pct: 80, msg: 'Initializing maps' },
+      { pct: 95, msg: 'Preparing dashboard' },
+      { pct: 100, msg: 'Ready' }
+    ];
+    let loadingStep = 0;
+    const loadingBar = document.getElementById('loadingBar');
+    const loadingStatus = document.getElementById('loadingStatus');
+
+    function advanceLoading() {
+      if (loadingStep >= loadingSteps.length) return;
+      const step = loadingSteps[loadingStep++];
+      loadingBar.style.width = step.pct + '%';
+      loadingStatus.innerHTML = step.msg + '<span class="loading-dots"><span></span><span></span><span></span></span>';
+    }
+
+    // Run loading steps then show landing page
+    function runLoadingSequence() {
+      const interval = setInterval(() => {
+        advanceLoading();
+        if (loadingStep >= loadingSteps.length) {
+          clearInterval(interval);
+          setTimeout(() => {
+            const ls = document.getElementById('loadingScreen');
+            ls.classList.add('fade-out');
+            setTimeout(() => {
+              ls.style.display = 'none';
+              showLandingPage();
+            }, 600);
+          }, 500);
+        }
+      }, 400);
+    }
+
+    function showLandingPage() {
+      const lp = document.getElementById('landingPage');
+      lp.classList.add('visible');
+      // Populate live stats on landing page
+      updateLandingStats();
+    }
+
+    function updateLandingStats() {
+      document.getElementById('landingTotalCases').textContent = cases.length || '—';
+      document.getElementById('landingActiveCases').textContent = cases.filter(c => c.status === 'Active').length || '—';
+      const areas = [...new Set(cases.map(c => c.location).filter(Boolean))].length;
+      document.getElementById('landingAreas').textContent = areas || '—';
+    }
+
+    function enterSystem() {
+      const lp = document.getElementById('landingPage');
+      lp.classList.add('fade-out');
+      setTimeout(() => {
+        lp.style.display = 'none';
+        // Show login modal
+        document.getElementById('loginModal').classList.add('active');
+      }, 500);
+    }
+    window.enterSystem = enterSystem;
+
+    let currentUser = null;
+    let cases = [];
+    let map = null;
+    let chart = null;
+    let isOnline = navigator.onLine;
+    let currentLanguage = 'english';
+    let userMarkers = []; // Store user-added markers
+    let syncQueue = []; // Queue for offline data
+
+    // Firebase-like configuration (using localStorage as fallback)
+    const FIREBASE_CONFIG = {
+      apiKey: "demo-key",
+      projectId: "aish-health-monitoring"
+    };
+
+    const translations = {
+      english: {
+        greeting: "Hello! I'm Dr. AISH, your AI health assistant.",
+        doTitle: "What You SHOULD Do",
+        dontTitle: "What You SHOULD NOT Do",
+        dos: [
+          "Always boil water for at least 1 minute before drinking",
+          "Wash your hands with soap for 20 seconds before eating",
+          "Store drinking water in clean, covered containers",
+          "Report symptoms within 24 hours of onset",
+          "Use oral rehydration solution (ORS) if experiencing diarrhea",
+          "Seek immediate medical attention for severe symptoms"
+        ],
+        donts: [
+          "Never drink untreated water from unknown sources",
+          "Don't share utensils or cups with infected individuals",
+          "Avoid consuming raw or undercooked food",
+          "Don't ignore persistent gastrointestinal symptoms",
+          "Never handle food when experiencing vomiting or diarrhea",
+          "Don't swim in contaminated water bodies"
+        ],
+        tip: "Remember: Prevention is better than cure! Stay hydrated and maintain good hygiene."
+      },
+      tamil: {
+        greeting: "வணக்கம்! நான் டாக்டர் AISH, உங்கள் AI சுகாதார உதவியாளர்.",
+        doTitle: "நீங்கள் செய்ய வேண்டியவை",
+        dontTitle: "நீங்கள் செய்யக்கூடாதவை",
+        dos: [
+          "குடிப்பதற்கு முன் குறைந்தது 1 நிமிடம் தண்ணீரை கொதிக்க வைக்கவும்",
+          "உணவு உண்பதற்கு முன் 20 விநாடிகள் சோப்பால் கைகளை கழுவவும்",
+          "குடிநீரை சுத்தமான மூடிய பாத்திரங்களில் சேமிக்கவும்",
+          "அறிகுறிகள் தோன்றிய 24 மணி நேரத்திற்குள் புகாரளிக்கவும்",
+          "வயிற்றுப்போக்கு ஏற்பட்டால் ORS கரைசலை பயன்படுத்தவும்",
+          "கடுமையான அறிகுறிகளுக்கு உடனடியாக மருத்துவ உதவி பெறவும்"
+        ],
+        donts: [
+          "தெரியாத ஆதாரங்களிலிருந்து சுத்திகரிக்கப்படாத தண்ணீரை குடிக்காதீர்கள்",
+          "நோயுற்ற உள்ளவர்களுடன் பாத்திரங்களை பகிர்ந்து கொள்ளாதீர்கள்",
+          "பச்சை அல்லது முழுமையாக சமைக்கப்படாத உணவை உண்ணாதீர்கள்",
+          "தொடர்ச்சியான வயிறு அறிகுறிகளை புறக்கணிக்காதீர்கள்",
+          "வாந்தி அல்லது வயிற்றுப்போக்கு இருக்கும்போது உணவு தயாரிக்காதீர்கள்",
+          "மாசுபட்ட நீர்நிலைகளில் நீந்தாதீர்கள்"
+        ],
+        tip: "நினைவில் கொள்ளுங்கள்: தடுப்பு சிகிச்சையை விட சிறந்தது! நீரேற்றமாக இருங்கள் மற்றும் நல்ல சுகாதாரத்தை பேணுங்கள்."
+      },
+      malayalam: {
+        greeting: "ഹലോ! ഞാൻ ഡോ. AISH, നിങ്ങളുടെ AI ആരോഗ്യ സഹായി.",
+        doTitle: "നിങ്ങൾ ചെയ്യേണ്ടവ",
+        dontTitle: "നിങ്ങൾ ചെയ്യരുതാത്തവ",
+        dos: [
+          "കുടിക്കുന്നതിനു മുമ്പ് കുറഞ്ഞത് 1 മിനിറ്റ് വെള്ളം തിളപ്പിക്കുക",
+          "ഭക്ഷണം കഴിക്കുന്നതിനു മുമ്പ് 20 സെക്കൻഡ് സോപ്പ് ഉപയോഗിച്ച് കൈ കഴുക്കുക",
+          "കുടിവെള്ളം വൃത്തിയുള്ള മൂടിയ പാത്രങ്ങളിൽ സൂക്ഷിക്കുക",
+          "ലക്ഷണങ്ങൾ പ്രത്യക്ഷപ്പെട്ട് 24 മണിക്കൂറിനുള്ളിൽ റിപ്പോർട്ട് ചെയ്യുക",
+          "വയറിളക്കം ഉണ്ടെങ്കിൽ ORS ലായനി ഉപയോഗിക്കുക",
+          "ഗുരുതരമായ ലക്ഷണങ്ങൾക്ക് ഉടൻ വൈദ്യസഹായം തേടുക"
+        ],
+        donts: [
+          "അജ്ഞാത സ്രോതസ്സുകളിൽ നിന്ന് ശുദ്ധീകരിക്കാത്ത വെള്ളം കുടിക്കരുത്",
+          "രോഗബാധിതരുമായി പാത്രങ്ങൾ പങ്കിടരുത്",
+          "അസംസ്കൃതമോ അല്ലെങ്കിൽ പാകം ചെയ്യാത്ത ഭക്ഷണം കഴിക്കരുത്",
+          "തുടർച്ചയായ ദഹനസംബന്ധമായ ലക്ഷണങ്ങൾ അവഗണിക്കരുത്",
+          "ഛർദ്ദി അല്ലെങ്കിൽ വയറിളക്കം അനുഭവപ്പെടുമ്പോൾ ഭക്ഷണം കൈകാര്യം ചെയ്യരുത്",
+          "മലിനമായ ജലാശയങ്ങളിൽ നീന്തരുത്"
+        ],
+        tip: "ഓർക്കുക: പ്രതിരോധം ചികിത്സയേക്കാൾ നല്ലത്! ജലാംശം നിലനിർത്തുകയും നല്ല ശുചിത്വം പാലിക്കുകയും ചെയ്യുക."
+      },
+      hindi: {
+        greeting: "नमस्ते! मैं डॉ. AISH हूं, आपका AI स्वास्थ्य सहायक।",
+        doTitle: "आपको क्या करना चाहिए",
+        dontTitle: "आपको क्या नहीं करना चाहिए",
+        dos: [
+          "पीने से पहले कम से कम 1 मिनट के लिए पानी उबालें",
+          "खाने से पहले 20 सेकंड के लिए साबुन से हाथ धोएं",
+          "पीने के पानी को साफ, ढके हुए बर्तनों में रखें",
+          "लक्षण दिखने के 24 घंटे के भीतर रिपोर्ट करें",
+          "दस्त होने पर ORS घोल का उपयोग करें",
+          "गंभीर लक्षणों के लिए तुरंत चिकित्सा सहायता लें"
+        ],
+        donts: [
+          "अज्ञात स्रोतों से बिना उपचारित पानी न पिएं",
+          "संक्रमित व्यक्तियों के साथ बर्तन साझा न करें",
+          "कच्चा या अधपका भोजन न खाएं",
+          "लगातार गैस्ट्रोइंटेस्टाइनल लक्षणों को नजरअंदाज न करें",
+          "उल्टी या दस्त होने पर भोजन न संभालें",
+          "दूषित जल निकायों में तैरें नहीं"
+        ],
+        tip: "याद रखें: रोकथाम इलाज से बेहतर है! हाइड्रेटेड रहें और अच्छी स्वच्छता बनाए रखें।"
+      },
+      bengali: {
+        greeting: "হ্যালো! আমি ডাঃ AISH, আপনার AI স্বাস্থ্য সহায়ক।",
+        doTitle: "আপনার যা করা উচিত",
+        dontTitle: "আপনার যা করা উচিত নয়",
+        dos: [
+          "পান করার আগে কমপক্ষে ১ মিনিট পানি ফোটান",
+          "খাওয়ার আগে ২০ সেকেন্ড সাবান দিয়ে হাত ধুয়ে নিন",
+          "পানীয় জল পরিষ্কার, ঢাকনাযুক্ত পাত্রে রাখুন",
+          "লক্ষণ দেখা দেওয়ার ২৪ ঘন্টার মধ্যে রিপোর্ট করুন",
+          "ডায়রিয়া হলে ORS দ্রবণ ব্যবহার করুন",
+          "গুরুতর লক্ষণের জন্য অবিলম্বে চিকিৎসা সহায়তা নিন"
+        ],
+        donts: [
+          "অজানা উৎস থেকে অপরিশোধিত পানি পান করবেন না",
+          "সংক্রমিত ব্যক্তিদের সাথে পাত্র ভাগ করবেন না",
+          "কাঁচা বা আধা রান্না করা খাবার খাবেন না",
+          "ক্রমাগত পাচনতন্ত্রের লক্ষণ উপেক্ষা করবেন না",
+          "বমি বা ডায়রিয়া হলে খাবার পরিচালনা করবেন না",
+          "দূষিত জলাশয়ে সাঁতার কাটবেন না"
+        ],
+        tip: "মনে রাখবেন: প্রতিকারের চেয়ে প্রতিরোধ ভাল! হাইড্রেটেড থাকুন এবং ভাল স্বাস্থ্যবিধি বজায় রাখুন।"
+      }
+    };
+
+    function changeLanguage(lang) {
+      currentLanguage = lang;
+      saveToStorage('preferredLanguage', lang);
+      
+      document.querySelectorAll('.language-btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+      
+      updateProtocolsDisplay();
+      showNotification(`Language changed to ${lang}`, 'success');
+    }
+
+    function updateProtocolsDisplay() {
+      const content = translations[currentLanguage];
+      const protocolsContainer = document.getElementById('protocolsContent');
+      
+      if (protocolsContainer) {
+        protocolsContainer.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: center; gap: 32px; margin-bottom: 40px; padding: 32px; background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e9 100%); border-radius: 16px; position: relative; overflow: hidden;">
+            <div class="ai-doctor-avatar">
+              🤖
+            </div>
+            
+            <div style="flex: 1; max-width: 600px;">
+              <div class="ai-badge" style="margin-bottom: 16px;">
+                AI-Powered Health Assistant
+              </div>
+              <div style="font-family: 'Poppins', sans-serif; font-size: 20px; color: #2c3e50; font-weight: 700; margin-bottom: 12px;">
+                ${content.greeting}
+              </div>
+              <div style="font-size: 14px; color: #546e7a; display: flex; align-items: center;">
+                <span>Analyzing health protocols</span>
+                <span class="ai-thinking">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px;">
+            <div class="protocol-card do-card">
+              <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                <div style="width: 48px; height: 48px; background: linear-gradient(135deg, #27ae60 0%, #229954 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3); color: white;">
+                  ✓
+                </div>
+                <div>
+                  <div style="color: #27ae60; font-size: 16px; font-family: 'Poppins', sans-serif; font-weight: 700;">${content.doTitle}</div>
+                  <div style="font-size: 11px; color: #95a5a6; text-transform: uppercase; letter-spacing: 1px;">Recommended Actions</div>
+                </div>
+              </div>
+              <ul style="margin-top: 16px; list-style: none; padding: 0;">
+                ${content.dos.map((item, i) => `
+                  <li style="margin-bottom: 14px; padding-left: 24px; position: relative; animation: slideIn 0.5s ease-out ${i * 0.1}s both; color: #546e7a;">
+                    <span style="position: absolute; left: 0; color: #27ae60;">▸</span>
+                    ${item}
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+            
+            <div class="protocol-card dont-card">
+              <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                <div style="width: 48px; height: 48px; background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3); color: white;">
+                  ✗
+                </div>
+                <div>
+                  <div style="color: #e74c3c; font-size: 16px; font-family: 'Poppins', sans-serif; font-weight: 700;">${content.dontTitle}</div>
+                  <div style="font-size: 11px; color: #95a5a6; text-transform: uppercase; letter-spacing: 1px;">Actions to Avoid</div>
+                </div>
+              </div>
+              <ul style="margin-top: 16px; list-style: none; padding: 0;">
+                ${content.donts.map((item, i) => `
+                  <li style="margin-bottom: 14px; padding-left: 24px; position: relative; animation: slideIn 0.5s ease-out ${i * 0.1}s both; color: #546e7a;">
+                    <span style="position: absolute; left: 0; color: #e74c3c;">▸</span>
+                    ${item}
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          </div>
+
+          <div style="padding: 28px; background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e9 100%); border-radius: 12px; border: 2px solid #90caf9; text-align: center; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(52, 152, 219, 0.2);">
+            <div style="font-size: 48px; margin-bottom: 16px; animation: pulse 2s ease-in-out infinite;">💡</div>
+            <div style="font-family: 'Poppins', sans-serif; font-size: 12px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px;">AI Tip of the Day</div>
+            <div style="font-size: 16px; color: #2c3e50; font-weight: 600; line-height: 1.6;">
+              ${content.tip}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // MongoDB API Configuration
+    // ⬇️ After deploying to Render, replace this URL with your Render backend URL
+    // Example: 'https://aish-health-backend.onrender.com/api'
+    // For local development, use: 'http://localhost:3000/api'
+    const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? 'http://localhost:3000/api'
+      : 'https://aish-health-1.onrender.com/api';
+    let serverAvailable = false;
+    
+    // Check server availability
+    async function checkServerConnection() {
+      try {
+        const response = await fetch(`${API_URL}/health`, {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        
+        if (response.ok) {
+          serverAvailable = true;
+          console.log('✓ Connected to backend server');
+          return true;
+        }
+      } catch (error) {
+        serverAvailable = false;
+        console.warn('⚠ Backend server not available, using offline mode');
+      }
+      return false;
+    }
+    
+    // MongoDB API Functions
+    async function saveToStorage(key, data) {
+      try {
+        // ONLY use localStorage for non-case preferences (language, user, etc.)
+        // Cases must ONLY come from MongoDB to prevent duplicates
+        if (key === 'healthCases') return; // NEVER save cases to localStorage
+        localStorage.setItem(key, JSON.stringify(data));
+      } catch (e) {
+        console.warn('Storage error:', e);
+        localStorage.removeItem(key);
+      }
+    }
+
+    function loadFromStorage(key) {
+      try {
+        const data = localStorage.getItem(key);
+        if (!data) return null;
+        return JSON.parse(data);
+      } catch (e) {
+        console.warn('Storage error - clearing corrupted data:', e);
+        localStorage.removeItem(key);
+        return null;
+      }
+    }
+
+    // MongoDB API Functions — cases are NEVER stored in localStorage to prevent duplicates
+    async function fetchAllCases() {
+      if (!serverAvailable && !await checkServerConnection()) {
+        console.log('Offline mode — showing empty registry (no localStorage fallback for cases)');
+        cases = [];
+        updateDashboard(); renderCaseTable(); updateAdminPanel(); updateMapMarkers(); updateAnalytics(); updateLandingStats();
+        return cases;
+      }
+      
+      try {
+        const response = await fetch(`${API_URL}/cases`, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Failed to fetch cases');
+        const data = await response.json();
+        // Replace in-memory array — never read/write healthCases from localStorage
+        cases = data.map(c => ({ ...c, synced: true }));
+        serverAvailable = true;
+        updateDashboard(); renderCaseTable(); updateAdminPanel(); updateMapMarkers(); updateAnalytics(); updateLandingStats();
+        return cases;
+      } catch (error) {
+        console.error('Error fetching cases:', error);
+        serverAvailable = false;
+        cases = [];
+        updateDashboard(); renderCaseTable(); updateMapMarkers(); updateAnalytics();
+        return cases;
+      }
+    }
+
+    async function createCase(caseData) {
+      try {
+        const response = await fetch(`${API_URL}/cases`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(caseData)
+        });
+        
+        if (!response.ok) throw new Error('Failed to create case');
+        
+        const savedCase = await response.json();
+        return savedCase;
+      } catch (error) {
+        console.error('Error creating case:', error);
+        // Add to sync queue for later
+        syncQueue.push(caseData);
+        saveToStorage('syncQueue', syncQueue);
+        throw error;
+      }
+    }
+
+    async function updateCase(caseId, caseData) {
+      try {
+        const response = await fetch(`${API_URL}/cases/${caseId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(caseData)
+        });
+        
+        if (!response.ok) throw new Error('Failed to update case');
+        
+        const updatedCase = await response.json();
+        return updatedCase;
+      } catch (error) {
+        console.error('Error updating case:', error);
+        throw error;
+      }
+    }
+
+    async function deleteCaseFromAPI(caseId) {
+      try {
+        const response = await fetch(`${API_URL}/cases/${caseId}`, {
+          method: 'DELETE'
+        });
+        
+        if (!response.ok) throw new Error('Failed to delete case');
+        
+        const result = await response.json();
+        return result;
+      } catch (error) {
+        console.error('Error deleting case:', error);
+        throw error;
+      }
+    }
+
+    async function syncQueuedCasesToMongoDB() {
+      if (syncQueue.length === 0) return;
+      
+      try {
+        const response = await fetch(`${API_URL}/cases/sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cases: syncQueue })
+        });
+        
+        if (!response.ok) throw new Error('Failed to sync cases');
+        
+        const result = await response.json();
+        syncQueue = [];
+        saveToStorage('syncQueue', []);
+        showNotification(`✓ ${result.cases.length} cases synced to database`, 'success');
+        
+        // Refresh cases from database
+        await fetchAllCases();
+      } catch (error) {
+        console.error('Error syncing queued cases:', error);
+        showNotification('⚠ Sync failed, will retry later', 'warning');
+      }
+    }
+
+    function showNotification(message, type = 'success') {
+      const notification = document.createElement('div');
+      notification.className = `notification ${type}`;
+      notification.textContent = message;
+      document.body.appendChild(notification);
+      setTimeout(() => notification.remove(), 3000);
+    }
+
+    function updateDashboard() {
+      const total = cases.length;
+      const active = cases.filter(c => c.status === 'Active').length;
+      const critical = cases.filter(c => c.severity === 'high').length;
+      const recovered = cases.filter(c => c.status === 'Recovered').length;
+
+      document.getElementById('totalCases').textContent = total;
+      document.getElementById('activeCases').textContent = active;
+      document.getElementById('criticalCases').textContent = critical;
+      document.getElementById('recoveredCases').textContent = recovered;
+    }
+
+    function renderCaseTable() {
+      const tbody = document.getElementById('caseTableBody');
+      tbody.innerHTML = '';
+
+      const severityMap = { high: 'severity-high', medium: 'severity-medium', low: 'severity-low' };
+      const severityText = { high: 'Critical', medium: 'Medium', low: 'Low' };
+      const isAdmin = currentUser && currentUser.role === 'admin';
+      const isObserver = !currentUser || currentUser.role === 'viewer';
+
+      if (cases.length === 0) {
+        const emptyRow = tbody.insertRow();
+        emptyRow.innerHTML = `<td colspan="7" style="text-align:center; color:#95a5a6; padding:32px; font-family:'Poppins',sans-serif;">No cases reported yet.</td>`;
+        return;
+      }
+
+      // Observers see anonymised rows — no names, no ages
+      if (isObserver) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:32px;">
+          <div style="background:#e3f2fd; border:1px solid #90caf9; border-radius:12px; padding:24px; max-width:500px; margin:0 auto;">
+            <div style="font-size:36px; margin-bottom:12px;">🔒</div>
+            <div style="font-family:'Poppins',sans-serif; font-size:16px; font-weight:700; color:#1976d2; margin-bottom:8px;">
+              ${cases.length} Case${cases.length !== 1 ? 's' : ''} in Registry
+            </div>
+            <div style="font-size:13px; color:#546e7a; margin-bottom:4px;">
+              ${cases.filter(c=>c.status==='Active').length} active · ${cases.filter(c=>c.severity==='high').length} critical
+            </div>
+            <div style="font-size:12px; color:#90a4ae; margin-top:12px;">
+              Patient names and personal details are restricted to Medical Officers and Administrators.
+            </div>
+          </div>
+        </td></tr>`;
+        return;
+      }
+
+      cases.forEach((caseData, index) => {
+        const row = tbody.insertRow(0);
+        row.innerHTML = `
+          <td><strong>${caseData.name}</strong><br><span style="color: #95a5a6;">Age: ${caseData.age}</span></td>
+          <td>${caseData.location}</td>
+          <td>${(caseData.symptoms||'').split(', ').map(s => `<span class="symptom-badge">${s}</span>`).join('')}</td>
+          <td><span class="severity-badge ${severityMap[caseData.severity]||'severity-low'}">${severityText[caseData.severity]||'Low'}</span></td>
+          <td><span style="color: ${caseData.status === 'Active' ? '#e74c3c' : '#27ae60'}; font-weight: 700;">${caseData.status}</span></td>
+          <td>${caseData.date}</td>
+          <td>${isAdmin ? `
+            <button class="jarvis-btn" onclick="editCaseModal(${index})" style="margin-right:8px; padding:8px 14px; font-size:10px;">✏️ Edit</button>
+            <button class="jarvis-btn jarvis-btn-danger" onclick="deleteCase(${index})">🗑️</button>
+          ` : ''}</td>
+        `;
+      });
+    }
+
+    async function deleteCaseFunc(index) {
+      if (!currentUser || currentUser.role !== 'admin') {
+        showNotification('⚠️ Admin access required', 'error');
+        return;
+      }
+
+      const caseToDelete = cases[index];
+      const confirmMessage = `⚠️ DELETE CASE CONFIRMATION\n\nThis action CANNOT be undone!\n\nPatient: ${caseToDelete.name}\nAge: ${caseToDelete.age}\nLocation: ${caseToDelete.location}\nDate: ${caseToDelete.date}\n\nAre you absolutely sure?`;
+
+      if (confirm(confirmMessage)) {
+        if (caseToDelete._id) {
+          try {
+            await deleteCaseFromAPI(caseToDelete._id);
+            showNotification(`✓ Case deleted: ${caseToDelete.name}`, 'success');
+            await fetchAllCases();
+          } catch (error) {
+            showNotification('❌ Failed to delete case from database', 'error');
+          }
+        } else {
+          cases.splice(index, 1);
+          renderCaseTable(); updateDashboard(); updateAdminPanel(); updateMapMarkers(); updateAnalytics();
+          showNotification(`✓ Case removed`, 'success');
+        }
+      }
+    }
+    window.deleteCase = deleteCaseFunc;
+
+    // ══════════════════════════════════════════════════
+    // ADMIN PANEL FUNCTIONS
+    // ══════════════════════════════════════════════════
+
+    function updateAdminPanel() {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      document.getElementById('adminTotalCases').textContent = cases.length;
+      document.getElementById('adminActiveCases').textContent = cases.filter(c => c.status === 'Active').length;
+
+      // Detect duplicates
+      const seen = new Set(); let dupes = 0;
+      cases.forEach(c => {
+        const key = `${(c.name||'').toLowerCase().trim()}|${c.age}|${(c.location||'').toLowerCase().trim()}`;
+        if (seen.has(key)) dupes++; else seen.add(key);
+      });
+      document.getElementById('adminDuplicateCount').textContent = dupes;
+
+      renderAdminCaseTable();
+      // Auto-load user management
+      adminLoadDoctors();
+    }
+
+    function renderAdminCaseTable() {
+      const tbody = document.getElementById('adminCaseTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      const severityMap = { high: 'severity-high', medium: 'severity-medium', low: 'severity-low' };
+      const severityText = { high: 'Critical', medium: 'Medium', low: 'Low' };
+
+      if (cases.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#95a5a6;padding:24px;">No cases in database.</td></tr>`;
+        return;
+      }
+      cases.forEach((c, i) => {
+        const row = tbody.insertRow(0);
+        row.innerHTML = `
+          <td><strong>${c.name}</strong><br><span style="color:#95a5a6;font-size:11px;">Age: ${c.age}</span></td>
+          <td>${c.location||'—'}</td>
+          <td style="max-width:160px;">${(c.symptoms||'').split(', ').map(s=>`<span class="symptom-badge">${s}</span>`).join('')}</td>
+          <td><span class="severity-badge ${severityMap[c.severity]||'severity-low'}">${severityText[c.severity]||'Low'}</span></td>
+          <td><span style="color:${c.status==='Active'?'#e74c3c':'#27ae60'};font-weight:700;">${c.status}</span></td>
+          <td>${c.date}</td>
+          <td style="font-size:11px;color:#7f8c8d;">${c.reportedBy||'—'}</td>
+          <td>
+            <button class="jarvis-btn" onclick="editCaseModal(${i})" style="padding:6px 12px;font-size:10px;margin-right:6px;">✏️</button>
+            <button class="jarvis-btn jarvis-btn-danger" onclick="deleteCase(${i})" style="padding:6px 10px;">🗑️</button>
+          </td>
+        `;
+      });
+    }
+
+    async function adminDeduplicateCases() {
+      if (!confirm('This will remove duplicate cases (same name + age + location). The most recent entry is kept. Continue?')) return;
+      const seen = new Map();
+      const toDelete = [];
+      // Sort by timestamp descending so we keep newest
+      const sorted = [...cases].sort((a, b) => new Date(b.timestamp||0) - new Date(a.timestamp||0));
+      sorted.forEach(c => {
+        const key = `${(c.name||'').toLowerCase().trim()}|${c.age}|${(c.location||'').toLowerCase().trim()}`;
+        if (seen.has(key)) {
+          if (c._id) toDelete.push(c._id);
+        } else {
+          seen.set(key, true);
+        }
+      });
+      if (toDelete.length === 0) { showNotification('✓ No duplicates found', 'success'); return; }
+      let deleted = 0;
+      for (const id of toDelete) {
+        try { await deleteCaseFromAPI(id); deleted++; } catch(e) { console.error('Delete failed:', id, e); }
+      }
+      showNotification(`✓ Removed ${deleted} duplicate case${deleted!==1?'s':''}`, 'success');
+      await fetchAllCases();
+    }
+    window.adminDeduplicateCases = adminDeduplicateCases;
+
+    async function adminForceSync() {
+      showNotification('🔄 Forcing full refresh from database...', 'success');
+      serverAvailable = false;
+      await fetchAllCases();
+      showNotification('✓ Registry refreshed from database', 'success');
+    }
+    window.adminForceSync = adminForceSync;
+
+    async function adminLoadDoctors() {
+      const tableDiv = document.getElementById('adminDoctorTable');
+      const tbody = document.getElementById('adminDoctorTableBody');
+      tableDiv.style.display = 'block';
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#95a5a6;">Loading users...</td></tr>';
+      try {
+        const res = await fetch(`${API_URL}/auth/users/all`, { cache: 'no-store' });
+        const users = await res.json();
+        // Pending badge on admin panel header
+        const pending = users.filter(u => u.status === 'pending').length;
+        document.getElementById('adminDoctorCount').textContent = users.filter(u => u.status === 'active').length;
+        if (pending > 0) showNotification(`⏳ ${pending} account${pending>1?'s':''} awaiting approval`, 'success');
+
+        tbody.innerHTML = '';
+        if (users.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#95a5a6;">No registered users yet.</td></tr>';
+          return;
+        }
+        users.forEach(user => {
+          const statusBadge = {
+            active:  `<span style="background:#e8f5e9;color:#27ae60;border:1px solid #81c784;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">✓ Active</span>`,
+            pending: `<span style="background:#fff3e0;color:#f57c00;border:1px solid #ffb74d;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">⏳ Pending</span>`,
+            revoked: `<span style="background:#ffebee;color:#c62828;border:1px solid #e57373;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">🚫 Revoked</span>`
+          }[user.status] || user.status;
+
+          const roleBadge = user.role === 'admin'
+            ? `<span style="background:#e3f2fd;color:#1976d2;border:1px solid #90caf9;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">⚙ Admin</span>`
+            : `<span style="background:#f3e5f5;color:#7b1fa2;border:1px solid #ce93d8;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;">⚕ Doctor</span>`;
+
+          // Action buttons based on current status + role
+          let actions = '';
+          if (user.status === 'pending') {
+            actions += `<button class="jarvis-btn jarvis-btn-secondary" onclick="adminUserAction('${user._id}','approve')" style="padding:6px 12px;font-size:10px;margin:2px;">✓ Approve</button>`;
+            actions += `<button class="jarvis-btn jarvis-btn-danger" onclick="adminUserAction('${user._id}','revoke')" style="padding:6px 10px;font-size:10px;margin:2px;">✗ Reject</button>`;
+          } else if (user.status === 'active') {
+            if (user.role === 'doctor') {
+              actions += `<button class="jarvis-btn" onclick="adminUserAction('${user._id}','promote')" style="padding:6px 12px;font-size:10px;margin:2px;background:#1976d2;">⬆ Admin</button>`;
+            } else {
+              actions += `<button class="jarvis-btn" onclick="adminUserAction('${user._id}','demote')" style="padding:6px 12px;font-size:10px;margin:2px;background:#7b1fa2;">⬇ Doctor</button>`;
+            }
+            actions += `<button class="jarvis-btn jarvis-btn-danger" onclick="adminUserAction('${user._id}','revoke')" style="padding:6px 10px;font-size:10px;margin:2px;">🚫 Revoke</button>`;
+          } else if (user.status === 'revoked') {
+            actions += `<button class="jarvis-btn jarvis-btn-secondary" onclick="adminUserAction('${user._id}','restore')" style="padding:6px 12px;font-size:10px;margin:2px;">↩ Restore</button>`;
+          }
+          actions += `<button class="jarvis-btn jarvis-btn-danger" onclick="adminUserAction('${user._id}','delete','${user.name}')" style="padding:6px 8px;font-size:10px;margin:2px;">🗑️</button>`;
+
+          const row = tbody.insertRow();
+          row.innerHTML = `
+            <td><strong>${user.name}</strong><br><span style="font-size:11px;color:#95a5a6;">${user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</span></td>
+            <td>${statusBadge}<br><span style="margin-top:4px;display:inline-block;">${roleBadge}</span></td>
+            <td style="font-size:11px;color:#7f8c8d;">${user.approvedBy ? `Approved by ${user.approvedBy}` : user.revokedBy ? `Revoked by ${user.revokedBy}${user.revokeReason ? ': '+user.revokeReason : ''}` : '—'}</td>
+            <td style="white-space:nowrap;">${actions}</td>
+          `;
+        });
+      } catch(e) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#e74c3c;">Failed to load users. Check server connection.</td></tr>';
+      }
+    }
+    window.adminLoadDoctors = adminLoadDoctors;
+
+    async function adminUserAction(id, action, name) {
+      const adminName = currentUser ? currentUser.name : 'Administrator';
+      let body = { adminName };
+      let url = `${API_URL}/auth/users/${id}/${action}`;
+
+      if (action === 'revoke') {
+        const reason = prompt('Optional: Enter a reason for revoking access (leave blank to skip):');
+        if (reason === null) return; // cancelled
+        body.reason = reason || null;
+      }
+      if (action === 'delete') {
+        if (!confirm(`Permanently delete ${name}? This cannot be undone.`)) return;
+        url = `${API_URL}/auth/doctors/${id}`;
+        try {
+          const res = await fetch(url, { method: 'DELETE' });
+          const data = await res.json();
+          showNotification(res.ok ? `✓ ${data.message}` : `❌ ${data.error}`, res.ok ? 'success' : 'error');
+          adminLoadDoctors();
+        } catch(e) { showNotification('❌ Server error', 'error'); }
+        return;
+      }
+
+      try {
+        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        showNotification(res.ok ? `✓ ${data.message}` : `❌ ${data.error}`, res.ok ? 'success' : 'error');
+        adminLoadDoctors();
+      } catch(e) { showNotification('❌ Server error', 'error'); }
+    }
+    window.adminUserAction = adminUserAction;
+
+    async function adminDeleteRecovered() {
+      const recovered = cases.filter(c => c.status === 'Recovered');
+      if (recovered.length === 0) { showNotification('No recovered cases to delete', 'success'); return; }
+      if (!confirm(`Delete ALL ${recovered.length} recovered cases permanently? This cannot be undone.`)) return;
+      let deleted = 0;
+      for (const c of recovered) {
+        if (c._id) { try { await deleteCaseFromAPI(c._id); deleted++; } catch(e) {} }
+      }
+      showNotification(`✓ Deleted ${deleted} recovered cases`, 'success');
+      await fetchAllCases();
+    }
+    window.adminDeleteRecovered = adminDeleteRecovered;
+
+    async function adminCloseAllActive() {
+      const active = cases.filter(c => c.status === 'Active');
+      if (active.length === 0) { showNotification('No active cases to close', 'success'); return; }
+      if (!confirm(`Mark ALL ${active.length} active cases as Recovered? This is a bulk action.`)) return;
+      let updated = 0;
+      for (const c of active) {
+        if (c._id) {
+          try {
+            await updateCase(c._id, { ...c, status: 'Recovered' });
+            updated++;
+          } catch(e) {}
+        }
+      }
+      showNotification(`✓ Marked ${updated} cases as Recovered`, 'success');
+      await fetchAllCases();
+    }
+    window.adminCloseAllActive = adminCloseAllActive;
+
+    // Edit Case Functions
+    let currentEditIndex = null;
+
+    function editCaseModal(index) {
+      if (!currentUser || currentUser.role !== 'admin') {
+        showNotification('⚠️ Admin access required', 'error');
+        return;
+      }
+
+      currentEditIndex = index;
+      const caseData = cases[index];
+
+      // Populate form
+      document.getElementById('editPatientName').value = caseData.name;
+      document.getElementById('editPatientAge').value = caseData.age;
+      document.getElementById('editPatientLocation').value = caseData.location;
+      document.getElementById('editPatientSymptoms').value = caseData.symptoms;
+      document.getElementById('editWaterSource').value = caseData.waterSource;
+      document.getElementById('editSeverity').value = caseData.severity;
+      document.getElementById('editStatus').value = caseData.status;
+
+      // Show modal
+      document.getElementById('editCaseModal').classList.add('active');
+    }
+    window.editCaseModal = editCaseModal;
+
+    function closeEditModal() {
+      document.getElementById('editCaseModal').classList.remove('active');
+      currentEditIndex = null;
+    }
+    window.closeEditModal = closeEditModal;
+
+    // Edit case form submission
+    document.getElementById('editCaseForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      if (currentEditIndex === null) return;
+
+      const updatedCase = {
+        ...cases[currentEditIndex],
+        name: document.getElementById('editPatientName').value,
+        age: parseInt(document.getElementById('editPatientAge').value),
+        location: document.getElementById('editPatientLocation').value,
+        symptoms: document.getElementById('editPatientSymptoms').value,
+        waterSource: document.getElementById('editWaterSource').value,
+        severity: document.getElementById('editSeverity').value,
+        status: document.getElementById('editStatus').value
+      };
+
+      // Try to update in MongoDB
+      if (updatedCase._id && serverAvailable && isOnline) {
+        try {
+          await updateCase(updatedCase._id, updatedCase);
+          showNotification('✓ Case updated in database', 'success');
+          closeEditModal();
+          await fetchAllCases(); // re-fetch so all users see fresh state
+        } catch (error) {
+          console.error('Error updating case:', error);
+          cases[currentEditIndex] = updatedCase;
+          saveToStorage('healthCases', cases);
+          showNotification('⚠ Update saved locally, will sync later', 'warning');
+        }
+      } else {
+        cases[currentEditIndex] = updatedCase;
+        saveToStorage('healthCases', cases);
+        showNotification('⚠ Update saved locally', 'warning');
+      }
+
+      updateDashboard();
+      renderCaseTable();
+      updateMapMarkers(); updateAnalytics();
+      closeEditModal();
+    });
+
+    // Close modal when clicking outside
+    document.getElementById('editCaseModal').addEventListener('click', (e) => {
+      if (e.target.id === 'editCaseModal') {
+        closeEditModal();
+      }
+    });
+
+    // Show/hide report form based on role
+    function updateReportTabVisibility() {
+      const isObserver = !currentUser || currentUser.role === 'viewer';
+      document.getElementById('reportFormContainer').style.display = isObserver ? 'none' : 'block';
+      document.getElementById('reportBlockedMessage').style.display = isObserver ? 'block' : 'none';
+    }
+
+    function updateObserverMapNotice(userLat, userLng) {
+      const notice = document.getElementById('observerMapNotice');
+      if (!notice) return;
+      const isObserver = !currentUser || currentUser.role === 'viewer';
+      if (!isObserver) { notice.classList.remove('show'); return; }
+      notice.classList.add('show');
+      if (userLat && userLng) {
+        // Count cases within ~50km of user
+        const nearbyCases = cases.filter(c => {
+          if (!c.lat || !c.lng) return false;
+          const dLat = (c.lat - userLat) * 111;
+          const dLng = (c.lng - userLng) * 111 * Math.cos(userLat * Math.PI / 180);
+          return Math.sqrt(dLat * dLat + dLng * dLng) <= 50;
+        });
+        document.getElementById('observerNearbyCount').textContent = nearbyCases.length;
+      } else {
+        document.getElementById('observerNearbyCount').textContent = cases.length;
+      }
+    }
+
+    function loginUser() {
+      document.getElementById('loginModal').classList.remove('active');
+      document.getElementById('userBadge').style.display = 'flex';
+      document.getElementById('userIcon').textContent = currentUser.icon;
+      document.getElementById('userName').textContent = currentUser.name;
+      if (currentUser.role === 'admin') {
+        document.getElementById('adminBtn').style.display = 'block';
+        document.getElementById('actionsHeader').style.display = 'table-cell';
+        updateAdminPanel();
+      }
+      saveToStorage('currentUser', currentUser);
+      updateReportTabVisibility();
+      renderCaseTable();
+      showNotification(`✓ Welcome ${currentUser.name}`, 'success');
+    }
+
+    function initMap() {
+      if (map) return;
+      const mapContainer = document.getElementById('map');
+      if (!isOnline) {
+        mapContainer.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;background:#f8f9fa;border-radius:8px;"><div style="text-align:center;color:#95a5a6;"><div style="font-size:48px;margin-bottom:16px;">⚠</div><div style="font-family:'Poppins',sans-serif;font-size:14px;font-weight:600;">Map Unavailable</div><div style="font-size:12px;margin-top:8px;">Internet connection required</div></div></div>`;
+        return;
+      }
+      try {
+        map = L.map('map').setView([20.5937, 78.9629], 5);
+        // Using CartoDB tiles — no referer restriction, free, reliable
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }).addTo(map);
+        updateMapMarkers(); updateAnalytics();
+      } catch (e) { console.error('Map error:', e); }
+    }
+
+    // ─── Dynamic map: zones sized by real case counts ─────────────────────────
+    let zoneCircles = [];
+    function updateMapMarkers() {
+      if (!map) return;
+
+      // Remove old user markers
+      userMarkers.forEach(m => map.removeLayer(m));
+      userMarkers = [];
+
+      // Remove old zone circles
+      zoneCircles.forEach(c => map.removeLayer(c));
+      zoneCircles = [];
+
+      // Group cases by location name
+      const locationGroups = {};
+      cases.forEach(c => {
+        const key = c.location ? c.location.trim().toLowerCase() : null;
+        if (!key) return;
+        if (!locationGroups[key]) locationGroups[key] = { name: c.location, count: 0, lat: c.lat, lng: c.lng, critical: 0 };
+        locationGroups[key].count++;
+        if (c.severity === 'high') locationGroups[key].critical++;
+        // Use first available coords for this location
+        if (!locationGroups[key].lat && c.lat) { locationGroups[key].lat = c.lat; locationGroups[key].lng = c.lng; }
+      });
+
+      // Draw a zone circle for each location that has coords
+      Object.values(locationGroups).forEach(loc => {
+        if (!loc.lat || !loc.lng) return;
+        const color = loc.count >= 10 ? '#e74c3c' : loc.count >= 5 ? '#f57c00' : loc.count >= 2 ? '#3498db' : '#27ae60';
+        const circle = L.circle([loc.lat, loc.lng], {
+          color, fillColor: color, fillOpacity: 0.25,
+          radius: loc.count * 8000 + 15000
+        }).addTo(map);
+        circle.bindPopup(`<strong>${loc.name}</strong><br>Total cases: ${loc.count}<br>Critical: ${loc.critical}`);
+        zoneCircles.push(circle);
+      });
+
+      // Individual case pin markers — observers see severity dot only, no patient info
+      const isObserver = !currentUser || currentUser.role === 'viewer';
+      cases.forEach(c => {
+        if (!c.lat || !c.lng) return;
+        const color = c.severity === 'high' ? '#e74c3c' : c.severity === 'medium' ? '#f57c00' : '#27ae60';
+        const marker = L.marker([c.lat, c.lng], {
+          icon: L.divIcon({
+            className: 'custom-marker',
+            html: `<div style="background:${color};border-radius:50%;width:14px;height:14px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+            iconSize: [14, 14]
+          })
+        }).addTo(map);
+        if (isObserver) {
+          marker.bindPopup(`📍 ${c.location||'Unknown area'}<br>⚠ Severity: ${c.severity||'low'}<br>📅 ${c.date}<br><em style="font-size:11px;color:#90a4ae;">Patient details restricted</em>`);
+        } else {
+          marker.bindPopup(`<strong>${c.name}</strong><br>📍 ${c.location}<br>🩺 ${c.symptoms}<br>⚠ ${c.severity}<br>📅 ${c.date}<br>👤 ${c.reportedBy || 'Unknown'}`);
+        }
+        userMarkers.push(marker);
+      });
+    }
+
+    // ─── Dynamic chart: real dates + real counts ──────────────────────────────
+    function buildChartData() {
+      // Get last 7 days
+      const days = [];
+      const counts = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        days.push(label);
+        const dayCount = cases.filter(c => c.date === label).length;
+        counts.push(dayCount);
+      }
+      // Simple linear forecast: average daily growth * 7 days
+      const recentAvg = counts.slice(-3).reduce((a, b) => a + b, 0) / 3;
+      const forecast = [];
+      counts.forEach((v, i) => forecast.push(i < 5 ? null : v)); // overlap last 2 days
+      for (let i = 1; i <= 5; i++) forecast.push(Math.round(recentAvg * (1 + i * 0.15)));
+      const forecastLabels = [...days];
+      for (let i = 1; i <= 5; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() + i);
+        forecastLabels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      }
+      return { labels: forecastLabels, actual: [...counts, null, null, null, null, null], forecast };
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('trendChart');
+      if (!ctx) return;
+      const { labels, actual, forecast } = buildChartData();
+      if (chart) { chart.destroy(); chart = null; }
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Actual Cases',
+            data: actual,
+            borderColor: '#3498db', backgroundColor: 'rgba(52,152,219,0.1)',
+            tension: 0.4, fill: true, borderWidth: 3,
+            pointRadius: 6, pointHoverRadius: 8,
+            pointBackgroundColor: '#3498db', pointBorderColor: '#ffffff', pointBorderWidth: 2
+          }, {
+            label: 'AI Prediction',
+            data: forecast,
+            borderColor: '#f57c00', backgroundColor: 'rgba(245,124,0,0.08)',
+            tension: 0.4, fill: true, borderWidth: 3,
+            borderDash: [10, 5],
+            pointRadius: 5, pointHoverRadius: 7,
+            pointBackgroundColor: '#f57c00', pointBorderColor: '#ffffff', pointBorderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { font: { family: 'Inter', size: 13, weight: '600' } } } },
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+        }
+      });
+    }
+
+    // ─── Master analytics updater — called every time cases change ────────────
+    function updateAnalytics() {
+      if (cases.length === 0) {
+        document.getElementById('riskLevel').textContent = 'LOW';
+        document.getElementById('riskDesc').textContent = 'No cases reported yet.';
+        document.getElementById('forecastNum').textContent = '+0';
+        document.getElementById('forecastDesc').textContent = 'No data to forecast from yet.';
+        document.getElementById('topRiskFactor').textContent = 'N/A';
+        document.getElementById('topRiskDesc').textContent = 'No cases reported yet.';
+        document.getElementById('heatGrid').innerHTML = `<div style="text-align:center;color:#95a5a6;padding:32px;grid-column:1/-1;">No cases in database yet.</div>`;
+        document.getElementById('aiRecommendation').textContent = 'No cases reported yet. System is monitoring.';
+        document.getElementById('aiAnalysisText').textContent = 'No data available yet. Cases will appear here once reported.';
+        return;
+      }
+
+      // ── Risk Level ──
+      const critical = cases.filter(c => c.severity === 'high').length;
+      const active = cases.filter(c => c.status === 'Active').length;
+      const total = cases.length;
+      let riskLevel, riskColor, riskBg;
+      if (critical >= 5 || active / total > 0.6) { riskLevel = 'HIGH'; riskColor = '#e74c3c'; riskBg = 'linear-gradient(135deg,#ffebee 0%,#ffffff 100%)'; }
+      else if (critical >= 2 || active / total > 0.3) { riskLevel = 'MEDIUM'; riskColor = '#f57c00'; riskBg = 'linear-gradient(135deg,#fff3e0 0%,#ffffff 100%)'; }
+      else { riskLevel = 'LOW'; riskColor = '#27ae60'; riskBg = 'linear-gradient(135deg,#e8f5e9 0%,#ffffff 100%)'; }
+      document.getElementById('riskLevel').textContent = riskLevel;
+      document.getElementById('riskLevel').style.color = riskColor;
+      document.getElementById('riskCard').style.background = riskBg;
+      document.getElementById('riskDesc').textContent = `${critical} critical case${critical !== 1 ? 's' : ''}, ${active} active out of ${total} total. ${riskLevel === 'HIGH' ? 'Immediate action recommended.' : riskLevel === 'MEDIUM' ? 'Monitor closely.' : 'Situation under control.'}`;
+
+      // ── Forecast ──
+      const last7 = cases.filter(c => {
+        try { const d = new Date(c.timestamp); return (Date.now() - d) < 7 * 86400000; } catch { return false; }
+      }).length;
+      const forecast = Math.round(last7 * 1.2);
+      document.getElementById('forecastNum').textContent = `+${forecast}`;
+      document.getElementById('forecastDesc').textContent = `Based on ${last7} cases in the last 7 days. Projected trend for next week.`;
+
+      // ── Top Risk Factor (water source) ──
+      const sourceCounts = {};
+      cases.forEach(c => { if (c.waterSource) sourceCounts[c.waterSource] = (sourceCounts[c.waterSource] || 0) + 1; });
+      const topSource = Object.entries(sourceCounts).sort((a, b) => b[1] - a[1])[0];
+      if (topSource) {
+        const pct = Math.round((topSource[1] / total) * 100);
+        document.getElementById('topRiskFactor').textContent = topSource[0].toUpperCase();
+        document.getElementById('topRiskDesc').textContent = `${pct}% of cases (${topSource[1]}) linked to ${topSource[0]}. Focus containment here.`;
+      }
+
+      // ── Geographic Heat Cards ──
+      const locationGroups = {};
+      cases.forEach(c => {
+        const key = c.location ? c.location.trim() : 'Unknown';
+        if (!locationGroups[key]) locationGroups[key] = { count: 0, critical: 0 };
+        locationGroups[key].count++;
+        if (c.severity === 'high') locationGroups[key].critical++;
+      });
+      const sorted = Object.entries(locationGroups).sort((a, b) => b[1].count - a[1].count);
+      const heatGrid = document.getElementById('heatGrid');
+      heatGrid.innerHTML = sorted.map(([loc, data]) => {
+        const color = data.count >= 10 ? '#e74c3c' : data.count >= 5 ? '#f57c00' : data.count >= 2 ? '#3498db' : '#27ae60';
+        const label = data.count >= 10 ? 'Critical Zone' : data.count >= 5 ? 'Elevated' : data.count >= 2 ? 'Moderate' : 'Low Risk';
+        return `<div class="protocol-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-family:'Poppins',sans-serif;font-size:14px;color:#2c3e50;font-weight:600;">${loc}</div>
+            <div style="width:12px;height:12px;background:${color};border-radius:50%;box-shadow:0 0 10px ${color};animation:pulse 1s infinite;"></div>
+          </div>
+          <div style="font-family:'Poppins',sans-serif;font-size:28px;color:${color};font-weight:700;margin-bottom:8px;">${data.count}</div>
+          <div style="font-size:12px;color:#7f8c8d;">${label} • ${data.critical} critical</div>
+        </div>`;
+      }).join('');
+
+      // ── AI Recommendation ──
+      const topLoc = sorted[0];
+      let rec = '';
+      if (topLoc) {
+        const [name, data] = topLoc;
+        if (data.count >= 10) rec += `🚨 Deploy emergency response to ${name} immediately. `;
+        else if (data.count >= 5) rec += `⚠️ Increase surveillance in ${name}. `;
+        else rec += `✅ Monitor ${name} closely. `;
+      }
+      if (topSource) rec += `Focus water testing on ${topSource[0]} sources. `;
+      if (riskLevel === 'HIGH') rec += 'Activate outbreak response protocol.';
+      else if (riskLevel === 'MEDIUM') rec += 'Continue preventive measures and public health advisories.';
+      else rec += 'Maintain current monitoring protocols.';
+      document.getElementById('aiRecommendation').textContent = rec;
+
+      // ── AI Analysis Text ──
+      const recentCount = cases.filter(c => { try { return (Date.now() - new Date(c.timestamp)) < 3 * 86400000; } catch { return false; } }).length;
+      document.getElementById('aiAnalysisText').textContent = `${recentCount} case${recentCount !== 1 ? 's' : ''} reported in the last 3 days. Risk level is ${riskLevel.toLowerCase()}. ${topSource ? `${topSource[0]} is the dominant contamination source at ${Math.round(topSource[1]/total*100)}%.` : ''} ${riskLevel === 'HIGH' ? 'Recommend immediate water quality testing in all affected zones.' : 'Continue monitoring and preventive public health measures.'}`;
+
+      // Refresh chart with real data
+      initChart();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('main > div').forEach(section => {
+        if (section.id === tabName) {
+          section.classList.remove('section-hidden');
+          section.classList.add('section-visible');
+          document.querySelector(`[data-tab="${tabName}"]`)?.classList.add('active');
+        } else {
+          section.classList.remove('section-visible');
+          section.classList.add('section-hidden');
+        }
+      });
+
+      if (tabName === 'water') setTimeout(() => { initMap(); updateMapMarkers(); updateObserverMapNotice(); }, 100);
+      if (tabName === 'analytics') setTimeout(() => updateAnalytics(), 100);
+      if (tabName === 'protocols') updateProtocolsDisplay();
+      if (tabName === 'report') updateReportTabVisibility();
+      if (tabName === 'admin') { updateAdminPanel(); }
+    }
+
+    // Character selection
+    document.querySelectorAll('.character-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const role = card.getAttribute('data-role');
+        if (role === 'admin') {
+          document.getElementById('characterSelect').style.display = 'none';
+          document.getElementById('adminLoginForm').style.display = 'block';
+        } else if (role === 'doctor') {
+          document.getElementById('characterSelect').style.display = 'none';
+          document.getElementById('doctorLoginForm').style.display = 'block';
+          loadDoctorsFromDB();
+        } else if (role === 'viewer') {
+          currentUser = { role: 'viewer', name: 'Observer', icon: '👁' };
+          loginUser();
+        }
+      });
+    });
+
+    // Back buttons
+    document.getElementById('backBtnDoctor').addEventListener('click', () => {
+      document.getElementById('characterSelect').style.display = 'grid';
+      document.getElementById('doctorLoginForm').style.display = 'none';
+      document.getElementById('doctorError').style.display = 'none';
+      document.getElementById('registerError').style.display = 'none';
+      document.getElementById('registerSuccess').style.display = 'none';
+    });
+
+    document.getElementById('backBtnAdmin').addEventListener('click', () => {
+      document.getElementById('characterSelect').style.display = 'grid';
+      document.getElementById('adminLoginForm').style.display = 'none';
+      document.getElementById('adminError').style.display = 'none';
+    });
+
+    // =============================================
+    // TAB SWITCHER — Login / Register
+    // =============================================
+    function showDoctorTab(tab) {
+      if (tab === 'login') {
+        document.getElementById('doctorLoginTab').style.display = 'block';
+        document.getElementById('doctorRegisterTab').style.display = 'none';
+        document.getElementById('showLoginTab').style.background = '#3498db';
+        document.getElementById('showLoginTab').style.color = 'white';
+        document.getElementById('showRegisterTab').style.background = '#e9ecef';
+        document.getElementById('showRegisterTab').style.color = '#546e7a';
+        loadDoctorsFromDB();
+      } else {
+        document.getElementById('doctorLoginTab').style.display = 'none';
+        document.getElementById('doctorRegisterTab').style.display = 'block';
+        document.getElementById('showRegisterTab').style.background = '#27ae60';
+        document.getElementById('showRegisterTab').style.color = 'white';
+        document.getElementById('showLoginTab').style.background = '#e9ecef';
+        document.getElementById('showLoginTab').style.color = '#546e7a';
+      }
+    }
+    window.showDoctorTab = showDoctorTab;
+
+    // Load doctor names from MongoDB into dropdown
+    async function loadDoctorsFromDB() {
+      try {
+        const res = await fetch(`${API_URL}/auth/doctors`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed');
+        const doctors = await res.json();
+        const select = document.getElementById('doctorSelect');
+        select.innerHTML = '<option value="">-- Select your name --</option>';
+        doctors.forEach(doc => {
+          const option = document.createElement('option');
+          option.value = doc.name;
+          option.textContent = doc.name;
+          select.appendChild(option);
+        });
+      } catch (err) {
+        console.warn('Could not load doctors from DB — server may be waking up');
+      }
+    }
+
+    // =============================================
+    // DOCTOR LOGIN — calls /api/auth/login
+    // =============================================
+    document.getElementById('doctorLoginBtn').addEventListener('click', async () => {
+      const name = document.getElementById('doctorSelect').value;
+      const password = document.getElementById('doctorPassword').value;
+      const errorEl = document.getElementById('doctorError');
+      errorEl.style.display = 'none';
+
+      if (!name) { showNotification('❌ Please select your name', 'error'); return; }
+      if (!password) { showNotification('❌ Please enter your password', 'error'); return; }
+
+      try {
+        const res = await fetch(`${API_URL}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          // Show special messages for pending/revoked
+          if (data.status === 'pending') {
+            errorEl.innerHTML = '⏳ <strong>Awaiting Approval</strong><br>Your account is pending admin approval. Please contact the administrator.';
+          } else if (data.status === 'revoked') {
+            errorEl.innerHTML = '🚫 <strong>Access Revoked</strong><br>' + data.error;
+          } else {
+            errorEl.textContent = '❌ ' + data.error;
+          }
+          errorEl.style.display = 'block';
+          return;
+        }
+        // role from server — doctor OR promoted admin
+        const icon = data.role === 'admin' ? '⚙' : '⚕';
+        currentUser = { role: data.role, name: data.name, icon };
+        document.getElementById('doctorPassword').value = '';
+        loginUser();
+      } catch (err) {
+        errorEl.textContent = '❌ Could not reach server. Please try again.';
+        errorEl.style.display = 'block';
+      }
+    });
+
+    // DOCTOR REGISTER
+    document.getElementById('doctorRegisterBtn').addEventListener('click', async () => {
+      const name = document.getElementById('registerName').value.trim();
+      const password = document.getElementById('registerPassword').value;
+      const confirm = document.getElementById('registerConfirm').value;
+      const errorEl = document.getElementById('registerError');
+      const successEl = document.getElementById('registerSuccess');
+      errorEl.style.display = 'none';
+      successEl.style.display = 'none';
+
+      if (!name) { errorEl.textContent = '❌ Please enter your name.'; errorEl.style.display = 'block'; return; }
+      if (password.length < 6) { errorEl.textContent = '❌ Password must be at least 6 characters.'; errorEl.style.display = 'block'; return; }
+      if (password !== confirm) { errorEl.textContent = '❌ Passwords do not match.'; errorEl.style.display = 'block'; return; }
+
+      try {
+        const res = await fetch(`${API_URL}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errorEl.textContent = '❌ ' + data.error;
+          errorEl.style.display = 'block';
+          return;
+        }
+        // Show approval-pending message instead of "switch to login"
+        successEl.innerHTML = `⏳ <strong>Registration Submitted!</strong><br>
+          Account created for <strong>${data.name}</strong>.<br>
+          Your account is <em>pending admin approval</em>. You will be able to log in once an administrator approves your account.`;
+        successEl.style.display = 'block';
+        document.getElementById('registerName').value = '';
+        document.getElementById('registerPassword').value = '';
+        document.getElementById('registerConfirm').value = '';
+        showNotification(`⏳ Registration submitted for ${data.name} — awaiting approval`, 'success');
+      } catch (err) {
+        errorEl.textContent = '❌ Could not reach server. Please try again.';
+        errorEl.style.display = 'block';
+      }
+    });
+
+    // ADMIN LOGIN
+    document.getElementById('adminLoginBtn').addEventListener('click', () => {
+      const username = document.getElementById('adminUsername').value;
+      const password = document.getElementById('adminPassword').value;
+      if (username === 'admin' && password === 'admin@AISH2026') {
+        currentUser = { role: 'admin', name: 'Administrator', icon: '⚙' };
+        loginUser();
+      } else {
+        document.getElementById('adminError').style.display = 'block';
+        showNotification('❌ Access denied', 'error');
+      }
+    });
+
+    // Location Detection
+    function detectLocation() {
+      const btn = document.getElementById('detectLocationBtn');
+      const info = document.getElementById('locationInfo');
+      
+      if (!navigator.geolocation) {
+        showNotification('❌ Geolocation not supported', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '🔄 Detecting...';
+      info.classList.remove('show');
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          
+          // Store coordinates
+          document.getElementById('patientLat').value = lat;
+          document.getElementById('patientLng').value = lng;
+
+          // Reverse geocode to get location name
+          try {
+            const response = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`
+            );
+            const data = await response.json();
+            
+            const locationName = data.address.city || data.address.town || 
+                                data.address.village || data.address.county || 
+                                'Unknown Location';
+            
+            document.getElementById('patientLocation').value = locationName;
+            
+            info.innerHTML = `
+              <strong>✓ Location Detected</strong><br>
+              📍 ${locationName}<br>
+              🌐 Coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}
+            `;
+            info.classList.add('show');
+            
+            showNotification('✓ Location detected successfully', 'success');
+          } catch (error) {
+            console.error('Geocoding error:', error);
+            document.getElementById('patientLocation').value = `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+            info.innerHTML = `
+              <strong>✓ GPS Detected</strong><br>
+              🌐 ${lat.toFixed(4)}, ${lng.toFixed(4)}
+            `;
+            info.classList.add('show');
+            showNotification('✓ GPS coordinates captured', 'success');
+          }
+          
+          btn.disabled = false;
+          btn.textContent = '📍 Detect My Location';
+        },
+        (error) => {
+          btn.disabled = false;
+          btn.textContent = '📍 Detect My Location';
+          
+          let message = 'Location detection failed';
+          if (error.code === 1) message = '❌ Location access denied';
+          else if (error.code === 2) message = '❌ Location unavailable';
+          else if (error.code === 3) message = '❌ Location timeout';
+          
+          showNotification(message, 'error');
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    // Geocode entered location
+    async function geocodeLocation(locationName) {
+      if (!locationName) return null;
+      
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(locationName)},India&limit=1`
+        );
+        const data = await response.json();
+        
+        if (data && data.length > 0) {
+          return {
+            lat: parseFloat(data[0].lat),
+            lng: parseFloat(data[0].lon),
+            displayName: data[0].display_name
+          };
+        }
+      } catch (error) {
+        console.error('Geocoding error:', error);
+      }
+      return null;
+    }
+
+    // Logout
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      document.getElementById('loginModal').classList.add('active');
+      document.getElementById('userBadge').style.display = 'none';
+      document.getElementById('adminBtn').style.display = 'none';
+      document.getElementById('actionsHeader').style.display = 'none';
+      document.getElementById('characterSelect').style.display = 'grid';
+      document.getElementById('adminLoginForm').style.display = 'none';
+      document.getElementById('doctorLoginForm').style.display = 'none';
+      currentUser = null;
+      saveToStorage('currentUser', null);
+      renderCaseTable();
+      showNotification('✓ Session terminated', 'success');
+    });
+
+    // Switch role
+    document.getElementById('switchRoleBtn').addEventListener('click', () => {
+      document.getElementById('logoutBtn').click();
+    });
+
+    // Navigation
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        switchTab(btn.getAttribute('data-tab'));
+      });
+    });
+
+    // Symptom selection
+    document.querySelectorAll('.symptom-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('selected');
+        const selected = Array.from(document.querySelectorAll('.symptom-btn.selected'))
+          .map(b => b.getAttribute('data-symptom'));
+        document.getElementById('selectedSymptoms').value = selected.join(', ');
+      });
+    });
+
+    // Report form
+    document.getElementById('reportForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      // Double-lock: block observers even if they somehow see the form
+      if (!currentUser || currentUser.role === 'viewer') {
+        showNotification('❌ Observers cannot report cases', 'error');
+        updateReportTabVisibility();
+        return;
+      }
+
+      const symptoms = document.getElementById('selectedSymptoms').value;
+      
+      if (!symptoms) {
+        showNotification('❌ Please select at least one symptom', 'error');
+        return;
+      }
+
+      const locationName = document.getElementById('patientLocation').value;
+      let lat = document.getElementById('patientLat').value;
+      let lng = document.getElementById('patientLng').value;
+
+      // If coordinates not available, try to geocode the location
+      if (!lat || !lng) {
+        const geoData = await geocodeLocation(locationName);
+        if (geoData) {
+          lat = geoData.lat;
+          lng = geoData.lng;
+        }
+      }
+
+      const newCase = {
+        name: document.getElementById('patientName').value,
+        age: parseInt(document.getElementById('patientAge').value),
+        location: locationName,
+        lat: lat ? parseFloat(lat) : null,
+        lng: lng ? parseFloat(lng) : null,
+        symptoms: symptoms,
+        waterSource: document.getElementById('waterSource').value,
+        severity: document.getElementById('severity').value,
+        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        status: 'Active',
+        timestamp: new Date().toISOString(),
+        synced: isOnline,
+        reportedBy: currentUser ? currentUser.name : 'Unknown'
+      };
+
+      // Save to MongoDB ONLY — never localStorage for cases
+      if (isOnline) {
+        try {
+          await createCase(newCase);
+          showNotification('✓ Case reported and synced to database', 'success');
+          await fetchAllCases();
+        } catch (error) {
+          // Server unavailable — queue without writing to localStorage
+          syncQueue.push(newCase);
+          saveToStorage('syncQueue', syncQueue);
+          showNotification('⚠ Server unavailable — case queued, will sync when server returns', 'warning');
+        }
+      } else {
+        syncQueue.push(newCase);
+        saveToStorage('syncQueue', syncQueue);
+        showNotification('⚠ Offline — case queued, will sync when online', 'warning');
+      }
+      
+      document.getElementById('reportForm').reset();
+      document.querySelectorAll('.symptom-btn').forEach(b => b.classList.remove('selected'));
+      document.getElementById('locationInfo').classList.remove('show');
+      document.getElementById('patientLat').value = '';
+      document.getElementById('patientLng').value = '';
+      
+      switchTab('dashboard');
+    });
+
+    // Mark default rows
+    document.querySelectorAll('#caseTableBody tr').forEach(row => {
+      row.classList.add('default-case');
+    });
+
+    // Load saved data
+    const savedUser = loadFromStorage('currentUser');
+    if (savedUser) {
+      currentUser = savedUser;
+      document.getElementById('loginModal').classList.remove('active');
+      document.getElementById('userBadge').style.display = 'flex';
+      document.getElementById('userIcon').textContent = currentUser.icon;
+      document.getElementById('userName').textContent = currentUser.name;
+      if (currentUser.role === 'admin') {
+        document.getElementById('adminBtn').style.display = 'block';
+        document.getElementById('actionsHeader').style.display = 'table-cell';
+      }
+      updateReportTabVisibility();
+    }
+
+    // Check server connection and load cases
+    (async function initializeApp() {
+      console.log('🔄 Initializing AISH Health System v2.0...');
+
+      // ── CRITICAL: Purge any stale/corrupted healthCases from localStorage ──
+      // This is the root cause of the 154 duplicate "Johnny Sins" bug.
+      // MongoDB is the single source of truth. localStorage must never hold cases.
+      try { localStorage.removeItem('healthCases'); } catch(e) {}
+
+      // Start loading sequence animation
+      runLoadingSequence();
+
+      // Try to connect to server in background while loading animation runs
+      const connected = await checkServerConnection();
+
+      if (connected && isOnline) {
+        try {
+          await fetchAllCases();
+        } catch (error) {
+          console.warn('Failed to fetch from MongoDB');
+          cases = [];
+          updateDashboard(); renderCaseTable(); updateAnalytics();
+        }
+      } else {
+        console.log('📱 Backend not available — offline mode (no case data)');
+        cases = [];
+        updateDashboard(); renderCaseTable(); updateAnalytics();
+      }
+    })();
+
+    // Load preferred language
+    const savedLang = loadFromStorage('preferredLanguage');
+    if (savedLang && translations[savedLang]) {
+      currentLanguage = savedLang;
+    }
+    updateProtocolsDisplay();
+
+    // Online/Offline Status Management
+    function updateOnlineStatus() {
+      isOnline = navigator.onLine;
+      const statusEl = document.getElementById('systemStatus');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      
+      if (isOnline) {
+        statusEl.classList.remove('offline');
+        statusDot.classList.remove('offline');
+        statusText.classList.remove('offline');
+        statusText.textContent = 'System Online';
+        syncQueuedData();
+      } else {
+        statusEl.classList.add('offline');
+        statusDot.classList.add('offline');
+        statusText.classList.add('offline');
+        statusText.textContent = 'Offline Mode';
+      }
+    }
+
+    // Sync queued data when coming online
+    async function syncQueuedData() {
+      const queue = loadFromStorage('syncQueue') || [];
+      if (queue.length > 0) {
+        showNotification(`🔄 Syncing ${queue.length} pending cases to database...`, 'info');
+        
+        try {
+          await syncQueuedCasesToMongoDB();
+        } catch (error) {
+          showNotification('⚠ Sync failed, will retry later', 'warning');
+        }
+      }
+    }
+
+    // Monitor online/offline status
+    window.addEventListener('online', () => {
+      updateOnlineStatus();
+      showNotification('✓ Connection restored', 'success');
+    });
+
+    window.addEventListener('offline', () => {
+      updateOnlineStatus();
+    });
+
+    // Initial status check
+    updateOnlineStatus();
+
+    // Download Dashboard Report
+    function downloadDashboard() {
+      const stats = {
+        totalCases: cases.length,
+        activeCases: cases.filter(c => c.status === 'Active').length,
+        recoveredCases: cases.filter(c => c.status === 'Recovered').length,
+        criticalCases: cases.filter(c => c.severity === 'High').length
+      };
+
+      let content = `AISH HEALTH MONITORING SYSTEM
+AI-Powered Disease Surveillance Dashboard
+Generated: ${new Date().toLocaleString()}
+${'-'.repeat(60)}
+
+OVERALL STATISTICS
+${'-'.repeat(60)}
+Total Cases Reported: ${stats.totalCases}
+Active Cases: ${stats.activeCases}
+Recovered Cases: ${stats.recoveredCases}
+Critical Cases: ${stats.criticalCases}
+
+${'-'.repeat(60)}
+RECENT CASES SUMMARY
+${'-'.repeat(60)}
+`;
+
+      cases.slice(-10).reverse().forEach((c, i) => {
+        content += `
+${i + 1}. ${c.name} (Age: ${c.age})
+   Location: ${c.location}${c.lat && c.lng ? ` (${c.lat.toFixed(4)}, ${c.lng.toFixed(4)})` : ''}
+   Symptoms: ${c.symptoms}
+   Severity: ${c.severity}
+   Status: ${c.status}
+   Date: ${c.date}
+   Water Source: ${c.waterSource}
+   Synced: ${c.synced ? 'Yes' : 'Pending'}
+${'-'.repeat(60)}`;
+      });
+
+      content += `
+
+DISEASE DISTRIBUTION
+${'-'.repeat(60)}
+`;
+
+      const diseaseCount = {};
+      cases.forEach(c => {
+        const symptoms = c.symptoms.toLowerCase();
+        if (symptoms.includes('diarrhea') || symptoms.includes('vomiting')) {
+          diseaseCount['Cholera/Gastroenteritis'] = (diseaseCount['Cholera/Gastroenteritis'] || 0) + 1;
+        }
+        if (symptoms.includes('fever')) {
+          diseaseCount['Typhoid/Fever'] = (diseaseCount['Typhoid/Fever'] || 0) + 1;
+        }
+        if (symptoms.includes('abdominal')) {
+          diseaseCount['Dysentery'] = (diseaseCount['Dysentery'] || 0) + 1;
+        }
+      });
+
+      Object.entries(diseaseCount).forEach(([disease, count]) => {
+        content += `${disease}: ${count} cases\n`;
+      });
+
+      content += `
+${'-'.repeat(60)}
+SYSTEM INFORMATION
+${'-'.repeat(60)}
+Report Generated By: AISH System
+AI Model: Active
+Connection Status: ${isOnline ? 'Online' : 'Offline'}
+Data Source: Real-time monitoring
+Contact: emergency@aish-health.org
+${'-'.repeat(60)}
+
+This report is confidential and intended for authorized personnel only.
+`;
+
+      downloadFile(content, `AISH_Dashboard_Report_${new Date().toISOString().split('T')[0]}.txt`, 'text/plain');
+      showNotification('✓ Dashboard report downloaded', 'success');
+    }
+
+    // Download Case Registry as CSV
+    function downloadRegistry() {
+      let csv = 'Patient Name,Age,Location,Latitude,Longitude,Symptoms,Water Source,Severity,Date,Status,Synced,Timestamp\n';
+      
+      cases.forEach(c => {
+        csv += `"${c.name}","${c.age}","${c.location}","${c.lat || ''}","${c.lng || ''}","${c.symptoms}","${c.waterSource}","${c.severity}","${c.date}","${c.status}","${c.synced ? 'Yes' : 'Pending'}","${c.timestamp || ''}"\n`;
+      });
+
+      downloadFile(csv, `AISH_Case_Registry_${new Date().toISOString().split('T')[0]}.csv`, 'text/csv');
+      showNotification('✓ Case registry downloaded', 'success');
+    }
+
+    // Helper function to trigger file download
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    }
+
+    // ========================================
+    // AISH CHATBOT - MULTILINGUAL RULE-BASED AI
+    // ========================================
+    
+    let chatLanguage = 'en';
+    
+    const chatKnowledgeBase = {
+      en: {
+        cholera: {
+          keywords: ['cholera', 'vibrio', 'rice water', 'severe diarrhea'],
+          response: `**Cholera - Key Information:**
+
+📋 **What is Cholera?**
+Cholera is an acute diarrheal infection caused by Vibrio cholerae bacteria, transmitted through contaminated water and food.
+
+🔬 **Symptoms:**
+• Severe watery diarrhea ("rice-water stools")
+• Vomiting
+• Rapid dehydration
+• Muscle cramps
+• Low blood pressure
+
+⚠️ **Risk Factors:**
+• Contaminated water sources
+• Poor sanitation
+• Crowded living conditions
+• Raw/undercooked seafood
+
+💊 **Treatment:**
+• Immediate oral rehydration solution (ORS)
+• Intravenous fluids for severe cases
+• Antibiotics (as prescribed)
+• Zinc supplements
+
+🛡️ **Prevention:**
+• Drink only safe, treated water
+• Wash hands frequently
+• Cook food thoroughly
+• Use proper sanitation facilities
+
+⚕️ **Seek immediate medical help if symptoms appear!**`
+        },
+        typhoid: {
+          keywords: ['typhoid', 'enteric fever', 'salmonella', 'prolonged fever'],
+          response: `**Typhoid Fever - Essential Guide:**
+
+📋 **What is Typhoid?**
+Typhoid is a bacterial infection caused by Salmonella typhi, spread through contaminated food and water.
+
+🌡️ **Symptoms:**
+• Prolonged high fever (103-104°F)
+• Headache and weakness
+• Stomach pain
+• Loss of appetite
+• Rose-colored spots on chest
+• Constipation or diarrhea
+
+⏱️ **Timeline:**
+Symptoms appear 6-30 days after exposure, typically lasting 3-4 weeks without treatment.
+
+💊 **Treatment:**
+• Antibiotics (Ciprofloxacin, Ceftriaxone)
+• Complete the full antibiotic course
+• Rest and adequate nutrition
+• Fever management
+• Hospital care for severe cases
+
+🛡️ **Prevention:**
+• Typhoid vaccination
+• Safe drinking water
+• Good hygiene practices
+• Avoid raw foods
+• Wash fruits and vegetables
+
+📞 **Emergency:** If fever exceeds 104°F or symptoms worsen, seek immediate medical attention!`
+        },
+        dysentery: {
+          keywords: ['dysentery', 'bloody diarrhea', 'shigella', 'intestinal infection'],
+          response: `**Dysentery - Complete Information:**
+
+📋 **What is Dysentery?**
+Dysentery is intestinal inflammation causing severe diarrhea with blood and mucus, caused by bacteria (Shigella) or parasites (Entamoeba).
+
+💉 **Symptoms:**
+• Bloody or mucus-containing diarrhea
+• Severe abdominal cramps
+• Fever and chills
+• Nausea and vomiting
+• Dehydration
+• Painful bowel movements
+
+🦠 **Types:**
+1. **Bacterial (Shigellosis):** More common, acute onset
+2. **Amoebic:** Caused by parasites, may be chronic
+
+💊 **Treatment:**
+• Oral rehydration therapy (ORS)
+• Antibiotics for bacterial dysentery
+• Antiparasitic medications for amoebic
+• Avoid anti-diarrheal medications
+• Maintain fluid intake
+
+🛡️ **Prevention:**
+• Hand washing with soap
+• Safe food and water
+• Proper sanitation
+• Avoid contaminated sources
+• Personal hygiene
+
+⚕️ **Seek medical care immediately if you see blood in stools!**`
+        },
+        prevention: {
+          keywords: ['prevent', 'prevention', 'avoid', 'protect', 'safety'],
+          response: `**Waterborne Disease Prevention Guide:**
+
+💧 **Safe Water Practices:**
+• Boil water for at least 1 minute
+• Use water purification tablets
+• Install proper water filters
+• Store water in clean, covered containers
+• Avoid stagnant water sources
+
+🧼 **Hygiene Essentials:**
+• Wash hands with soap before eating
+• Wash hands after using toilet
+• Keep nails clean and trimmed
+• Use hand sanitizer when soap unavailable
+• Avoid touching face with unwashed hands
+
+🍲 **Food Safety:**
+• Cook food thoroughly (especially meat and fish)
+• Wash fruits and vegetables
+• Avoid street food in high-risk areas
+• Use clean utensils
+• Refrigerate perishable food
+
+🏥 **Health Measures:**
+• Get vaccinated (Cholera, Typhoid)
+• Take prophylactic medications when traveling
+• Build immunity with proper nutrition
+• Regular health check-ups
+
+🚽 **Sanitation:**
+• Use proper toilets
+• Maintain clean surroundings
+• Dispose waste properly
+• Keep water sources protected
+• Report contamination immediately
+
+✅ **Remember:** Prevention is always better than cure!`
+        },
+        symptoms: {
+          keywords: ['symptom', 'signs', 'feeling', 'sick', 'ill'],
+          response: `**Common Waterborne Disease Symptoms:**
+
+🚨 **Warning Signs to Watch For:**
+
+**Immediate Symptoms (0-24 hours):**
+• Nausea and vomiting
+• Stomach cramps
+• Watery diarrhea
+• Mild fever
+
+**Moderate Symptoms (1-3 days):**
+• Persistent diarrhea
+• Fever (100-102°F)
+• Headache
+• Muscle aches
+• Loss of appetite
+• Fatigue
+
+**Severe Symptoms (Seek Emergency Care):**
+• 🚨 Bloody diarrhea
+• 🚨 High fever (>103°F)
+• 🚨 Severe dehydration (dry mouth, no urination)
+• 🚨 Rapid heartbeat
+• 🚨 Confusion or dizziness
+• 🚨 Inability to keep liquids down
+
+💧 **Dehydration Signs:**
+• Extreme thirst
+• Dry skin and mouth
+• Dark urine
+• Sunken eyes
+• Reduced urination
+• Dizziness
+
+⚕️ **Action Steps:**
+1. Start ORS immediately
+2. Rest and avoid solid food initially
+3. Monitor temperature
+4. Seek medical help if symptoms worsen
+5. Report case to local health authorities
+
+**When in doubt, always consult a healthcare provider!**`
+        },
+        treatment: {
+          keywords: ['treatment', 'cure', 'medicine', 'therapy', 'treat'],
+          response: `**Waterborne Disease Treatment Protocol:**
+
+💊 **First-Line Treatment:**
+
+**1. Rehydration (MOST IMPORTANT):**
+• Oral Rehydration Solution (ORS)
+• Recipe: 1 liter water + 6 teaspoons sugar + 1/2 teaspoon salt
+• Drink small amounts frequently
+• Continue even if vomiting
+• IV fluids for severe dehydration
+
+**2. Medications:**
+• Antibiotics (only as prescribed by doctor)
+  - Ciprofloxacin for typhoid
+  - Azithromycin for cholera
+  - Metronidazole for dysentery
+• Zinc supplements (for children)
+• Probiotics (to restore gut health)
+• Fever reducers (Paracetamol/Acetaminophen)
+
+**3. Dietary Management:**
+• BRAT diet (Bananas, Rice, Applesauce, Toast)
+• Clear fluids
+• Avoid dairy products initially
+• Gradually return to normal diet
+• Small, frequent meals
+
+**4. Rest and Recovery:**
+• Complete bed rest
+• Avoid physical exertion
+• Stay home to prevent spread
+• Maintain personal hygiene
+
+⚠️ **DO NOT:**
+• Self-medicate with antibiotics
+• Use anti-diarrheal medications without doctor's advice
+• Stop antibiotics mid-course
+• Share medications
+• Ignore worsening symptoms
+
+📞 **Emergency Contacts:**
+• National Health Helpline: 104
+• Ambulance: 108
+• Emergency: 112
+
+**Always complete the full course of treatment as prescribed!**`
+        },
+        emergency: {
+          keywords: ['emergency', 'urgent', 'help', 'serious', 'critical', 'ambulance'],
+          response: `**🚨 EMERGENCY CONTACTS & PROTOCOLS:**
+
+**Immediate Emergency Numbers:**
+📞 **Ambulance:** 108 / 102
+📞 **National Health Helpline:** 104 / 1075
+📞 **Emergency Services:** 112
+📞 **Poison Control:** 1066
+
+**When to Call Emergency Services:**
+🚨 **Life-Threatening Signs:**
+• Unconsciousness or confusion
+• Severe breathing difficulty
+• Chest pain
+• Uncontrollable bleeding
+• Seizures
+• Extreme dehydration (no urination for 12+ hours)
+• Fever above 104°F (40°C)
+
+**Before Emergency Arrives:**
+1. ✅ Keep patient comfortable
+2. ✅ Monitor vital signs
+3. ✅ Continue ORS if conscious
+4. ✅ Note symptoms and timeline
+5. ✅ Have medical history ready
+6. ✅ Clear path for emergency responders
+
+**Nearest Facilities:**
+• Check AISH system dashboard for outbreak locations
+• Contact nearest primary health center
+• Government hospitals provide free treatment
+• Keep list of nearby pharmacies
+
+**Disease-Specific Emergencies:**
+• **Cholera:** Severe dehydration within hours
+• **Typhoid:** Intestinal bleeding/perforation
+• **Dysentery:** Severe bloody diarrhea
+
+⚕️ **Remember:** Early medical intervention saves lives!
+
+**For non-emergencies, consult local health workers or use telemedicine services.**`
+        },
+        water: {
+          keywords: ['water', 'purification', 'clean', 'safe', 'treatment', 'boil'],
+          response: `**Water Purification & Safety Guide:**
+
+💧 **Water Treatment Methods:**
+
+**1. Boiling (Most Effective):**
+• Boil for 1 minute at sea level
+• Boil for 3 minutes at high altitude
+• Let cool before drinking
+• ✅ Kills all bacteria, viruses, parasites
+
+**2. Chemical Treatment:**
+• Chlorine tablets (follow instructions)
+• Iodine drops (2 drops per liter)
+• Wait 30 minutes before drinking
+• ✅ Effective against most pathogens
+
+**3. Filtration:**
+• Ceramic filters (0.2-0.5 micron)
+• Activated carbon filters
+• UV water purifiers
+• Reverse osmosis systems
+• ✅ Removes physical contaminants
+
+**4. Solar Disinfection (SODIS):**
+• Fill clear bottles with water
+• Place in direct sunlight for 6 hours
+• ✅ Free and effective for small quantities
+
+**Safe Water Storage:**
+• Use clean, covered containers
+• Don't touch water with hands
+• Use a long-handled ladle
+• Clean containers weekly
+• Store in cool, dark place
+
+**Water Source Safety:**
+• Avoid stagnant water
+• Protect wells with covers
+• Keep animals away from sources
+• Test water quality regularly
+• Report contamination immediately
+
+**Testing Water Quality:**
+• Visual inspection (clear, no odor)
+• TDS meter testing
+• Bacterial testing kits
+• Contact local health department
+
+💡 **Quick Tip:** When in doubt about water safety, always boil it!`
+        }
+      },
+      hi: {
+        cholera: {
+          keywords: ['हैजा', 'cholera', 'दस्त', 'उल्टी'],
+          response: `**हैजा - महत्वपूर्ण जानकारी:**
+
+📋 **हैजा क्या है?**
+हैजा विब्रियो कॉलेरी बैक्टीरिया से होने वाला एक गंभीर संक्रमण है जो दूषित पानी और भोजन से फैलता है।
+
+🔬 **लक्षण:**
+• गंभीर पानी जैसा दस्त
+• उल्टी
+• तेजी से निर्जलीकरण
+• मांसपेशियों में ऐंठन
+• कम रक्तचाप
+
+💊 **उपचार:**
+• तुरंत ORS (मौखिक पुनर्जलीकरण समाधान)
+• गंभीर मामलों में IV तरल पदार्थ
+• डॉक्टर द्वारा निर्धारित एंटीबायोटिक्स
+• जिंक सप्लीमेंट
+
+🛡️ **रोकथाम:**
+• केवल सुरक्षित, उबला पानी पिएं
+• बार-बार हाथ धोएं
+• भोजन को अच्छी तरह पकाएं
+• उचित स्वच्छता सुविधाओं का उपयोग करें
+
+⚕️ **लक्षण दिखने पर तुरंत चिकित्सा सहायता लें!**`
+        },
+        prevention: {
+          keywords: ['रोकथाम', 'बचाव', 'सुरक्षा', 'prevent'],
+          response: `**जल-जनित रोग रोकथाम मार्गदर्शिका:**
+
+💧 **सुरक्षित पानी:**
+• पानी को कम से कम 1 मिनट तक उबालें
+• वॉटर प्यूरीफिकेशन टैबलेट का उपयोग करें
+• पानी को साफ, ढके हुए बर्तनों में रखें
+
+🧼 **स्वच्छता:**
+• खाने से पहले साबुन से हाथ धोएं
+• शौचालय के बाद हाथ धोएं
+• चेहरे को गंदे हाथों से न छुएं
+
+🍲 **खाद्य सुरक्षा:**
+• भोजन को अच्छी तरह पकाएं
+• फल और सब्जियां धोएं
+• बासी भोजन न खाएं
+
+🏥 **स्वास्थ्य उपाय:**
+• टीकाकरण कराएं
+• नियमित स्वास्थ्य जांच
+• पौष्टिक आहार लें
+
+✅ **याद रखें:** रोकथाम हमेशा इलाज से बेहतर है!`
+        },
+        emergency: {
+          keywords: ['आपातकाल', 'emergency', 'मदद', 'help'],
+          response: `**🚨 आपातकालीन संपर्क:**
+
+**तत्काल नंबर:**
+📞 **एम्बुलेंस:** 108 / 102
+📞 **स्वास्थ्य हेल्पलाइन:** 104 / 1075
+📞 **आपातकालीन सेवाएं:** 112
+
+**कब कॉल करें:**
+🚨 बेहोशी या भ्रम
+🚨 गंभीर सांस लेने में कठिनाई
+🚨 104°F से ऊपर बुखार
+🚨 गंभीर निर्जलीकरण
+
+**आपातकालीन आने से पहले:**
+1. ✅ रोगी को आराम दें
+2. ✅ ORS जारी रखें
+3. ✅ लक्षण नोट करें
+
+⚕️ **समय पर चिकित्सा हस्तक्षेप जीवन बचाता है!**`
+        }
+      },
+      ta: {
+        cholera: {
+          keywords: ['காலரா', 'cholera', 'வயிற்றுப்போக்கு'],
+          response: `**காலரா - முக்கிய தகவல்:**
+
+📋 **காலரா என்றால் என்ன?**
+காலரா என்பது விப்ரியோ காலரே பாக்டீரியாவால் ஏற்படும் கடுமையான தொற்று நோயாகும்.
+
+🔬 **அறிகுறிகள்:**
+• கடுமையான நீர் போன்ற வயிற்றுப்போக்கு
+• வாந்தி
+• வேகமான நீரிழப்பு
+• தசை பிடிப்புகள்
+• குறைந்த இரத்த அழுத்தம்
+
+💊 **சிகிச்சை:**
+• உடனடியாக ORS
+• கடுமையான நீரிழப்புக்கு IV திரவங்கள்
+• மருத்துவர் பரிந்துரைத்த நுண்ணுயிர் எதிர்ப்பிகள்
+
+🛡️ **தடுப்பு:**
+• பாதுகாப்பான, கொதிக்கவைத்த தண்ணீர் குடிக்கவும்
+• அடிக்கடி கைகளை கழுவவும்
+• உணவை நன்றாக சமைக்கவும்
+
+⚕️ **அறிகுறிகள் தோன்றினால் உடனடியாக மருத்துவ உதவி பெறவும்!**`
+        },
+        prevention: {
+          keywords: ['தடுப்பு', 'பாதுகாப்பு', 'prevent'],
+          response: `**நீர்வழி நோய் தடுப்பு வழிகாட்டி:**
+
+💧 **பாதுகாப்பான நீர்:**
+• குறைந்தது 1 நிமிடம் தண்ணீரை கொதிக்கவைக்கவும்
+• சுத்திகரிப்பு மாத்திரைகளை பயன்படுத்தவும்
+• தண்ணீரை சுத்தமான பாத்திரங்களில் சேமிக்கவும்
+
+🧼 **சுகாதாரம்:**
+• சாப்பிடும் முன் சோப்பால் கைகளை கழுவவும்
+• கழிவறை பயன்பாட்டிற்கு பிறகு கைகளை கழுவவும்
+
+🍲 **உணவு பாதுகாப்பு:**
+• உணவை நன்றாக சமைக்கவும்
+• பழங்கள் மற்றும் காய்கறிகளை கழுவவும்
+
+✅ **நினைவில் கொள்ளுங்கள்:** தடுப்பு எப்போதும் சிகிச்சையை விட சிறந்தது!`
+        },
+        emergency: {
+          keywords: ['அவசரம்', 'emergency', 'உதவி', 'help'],
+          response: `**🚨 அவசர தொடர்புகள்:**
+
+**உடனடி எண்கள்:**
+📞 **ஆம்புலன்ஸ்:** 108 / 102
+📞 **சுகாதார ஹெல்ப்லைன்:** 104 / 1075
+📞 **அவசர சேவைகள்:** 112
+
+**எப்போது அழைக்க வேண்டும்:**
+🚨 மயக்கம் அல்லது குழப்பம்
+🚨 கடுமையான மூச்சுத்திணறல்
+🚨 104°F க்கு மேல் காய்ச்சல்
+
+⚕️ **சரியான நேரத்தில் மருத்துவ உதவி உயிரைக் காப்பாற்றும்!**`
+        }
+      },
+      te: {
+        cholera: {
+          keywords: ['కలరా', 'cholera', 'విరేచనాలు'],
+          response: `**కలరా - ముఖ్య సమాచారం:**
+
+📋 **కలరా అంటే ఏమిటి?**
+కలరా అనేది విబ్రియో కలరా బ్యాక్టీరియా వల్ల వచ్చే తీవ్రమైన సంక్రమణ.
+
+🔬 **లక్షణాలు:**
+• తీవ్రమైన నీటి విరేచనాలు
+• వాంతులు
+• వేగంగా నిర్జలీకరణం
+• కండరాల తిమ్మిరి
+• తక్కువ రక్తపోటు
+
+💊 **చికిత్స:**
+• వెంటనే ORS
+• తీవ్రమైన నిర్జలీకరణానికి IV ద్రవాలు
+• వైద్యుడు సూచించిన యాంటీబయాటిక్స్
+
+🛡️ **నివారణ:**
+• సురక్షితమైన, ఉడికించిన నీరు త్రాగండి
+• తరచుగా చేతులు కడుక్కోండి
+• ఆహారాన్ని బాగా వండండి
+
+⚕️ **లక్షణాలు కనిపిస్తే వెంటనే వైద్య సహాయం పొందండి!**`
+        },
+        prevention: {
+          keywords: ['నివారణ', 'రక్షణ', 'prevent'],
+          response: `**నీటి ద్వారా వచ్చే వ్యాధుల నివారణ మార్గదర్శి:**
+
+💧 **సురక్షితమైన నీరు:**
+• నీటిని కనీసం 1 నిమిషం ఉడికించండి
+• శుద్ధీకరణ మాత్రలు వాడండి
+• శుద్ధమైన పాత్రలలో నీటిని నిల్వ చేయండి
+
+🧼 **పరిశుభ్రత:**
+• తినడానికి ముందు సబ్బుతో చేతులు కడుక్కోండి
+• టాయిలెట్ ఉపయోగించిన తర్వాత చేతులు కడుక్కోండి
+
+🍲 **ఆహార భద్రత:**
+• ఆహారాన్ని బాగా వండండి
+• పండ్లు మరియు కూరగాయలను కడగండి
+
+✅ **గుర్తుంచుకోండి:** నివారణ ఎల్లప్పుడూ చికిత్స కంటే మంచిది!`
+        }
+      },
+      bn: {
+        cholera: {
+          keywords: ['কলেরা', 'cholera', 'ডায়রিয়া'],
+          response: `**কলেরা - গুরুত্বপূর্ণ তথ্য:**
+
+📋 **কলেরা কি?**
+কলেরা ভিব্রিও কলেরি ব্যাকটেরিয়া দ্বারা সৃষ্ট একটি গুরুতর সংক্রমণ।
+
+🔬 **উপসর্গ:**
+• গুরুতর পানির মতো ডায়রিয়া
+• বমি
+• দ্রুত পানিশূন্যতা
+• পেশীতে খিঁচুনি
+• নিম্ন রক্তচাপ
+
+💊 **চিকিৎসা:**
+• অবিলম্বে ORS
+• গুরুতর পানিশূন্যতার জন্য IV তরল
+• ডাক্তারের পরামর্শ অনুযায়ী অ্যান্টিবায়োটিক
+
+🛡️ **প্রতিরোধ:**
+• নিরাপদ, ফুটানো পানি পান করুন
+• ঘন ঘন হাত ধুয়ে নিন
+• খাবার ভালোভাবে রান্না করুন
+
+⚕️ **উপসর্গ দেখা দিলে অবিলম্বে চিকিৎসা সহায়তা নিন!**`
+        },
+        prevention: {
+          keywords: ['প্রতিরোধ', 'সুরক্ষা', 'prevent'],
+          response: `**জল-বাহিত রোগ প্রতিরোধ নির্দেশিকা:**
+
+💧 **নিরাপদ পানি:**
+• কমপক্ষে 1 মিনিট পানি ফুটান
+• বিশুদ্ধকরণ ট্যাবলেট ব্যবহার করুন
+• পরিষ্কার পাত্রে পানি সংরক্ষণ করুন
+
+🧼 **পরিচ্ছন্নতা:**
+• খাওয়ার আগে সাবান দিয়ে হাত ধুয়ে নিন
+• টয়লেট ব্যবহারের পরে হাত ধুয়ে নিন
+
+🍲 **খাদ্য সুরক্ষা:**
+• খাবার ভালোভাবে রান্না করুন
+• ফল ও সবজি ধুয়ে নিন
+
+✅ **মনে রাখবেন:** প্রতিরোধ সবসময় চিকিৎসার চেয়ে ভাল!`
+        }
+      }
+    };
+
+    function setChatLanguage(lang) {
+      chatLanguage = lang;
+      
+      // Update button states
+      document.querySelectorAll('.language-btn[id^="chatLang"]').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      document.getElementById(`chatLang${lang.charAt(0).toUpperCase() + lang.slice(1)}`).classList.add('active');
+      
+      // Update welcome message based on language
+      const welcomeMessages = {
+        en: 'Hello! I\'m AISH, your health monitoring assistant. I can help you with waterborne diseases, prevention guidelines, treatment protocols, symptom identification, and emergency contacts. How can I assist you today?',
+        hi: 'नमस्ते! मैं AISH हूं, आपका स्वास्थ्य निगरानी सहायक। मैं आपको जल-जनित रोगों, रोकथाम दिशानिर्देशों, उपचार प्रोटोकॉल और आपातकालीन संपर्कों में मदद कर सकता हूं। मैं आपकी कैसे मदद कर सकता हूं?',
+        ta: 'வணக்கம்! நான் AISH, உங்கள் சுகாதார கண்காணிப்பு உதவியாளர். நீர்வழி நோய்கள், தடுப்பு வழிகாட்டுதல்கள், சிகிச்சை நெறிமுறைகள் மற்றும் அவசர தொடர்புகளில் உங்களுக்கு உதவ முடியும். இன்று நான் உங்களுக்கு எப்படி உதவ முடியும்?',
+        te: 'నమస్కారం! నేను AISH, మీ ఆరోగ్య పర్యవేక్షణ సహాయకుడను. నీటి ద్వారా వచ్చే వ్యాధులు, నివారణ మార్గదర్శకాలు, చికిత్స ప్రోటోకాల్స్ మరియు అత్యవసర పరిచయాలలో మీకు సహాయం చేయగలను. ఈరోజు నేను మీకు ఎలా సహాయం చేయగలను?',
+        bn: 'হ্যালো! আমি AISH, আপনার স্বাস্থ্য পর্যবেক্ষণ সহায়ক। আমি আপনাকে জল-বাহিত রোগ, প্রতিরোধ নির্দেশিকা, চিকিৎসা প্রোটোকল এবং জরুরি যোগাযোগে সাহায্য করতে পারি। আজ আমি আপনাকে কীভাবে সাহায্য করতে পারি?'
+      };
+      
+      showNotification(`Language changed to ${lang.toUpperCase()}`, 'success');
+    }
+    window.setChatLanguage = setChatLanguage;
+
+    function sendChatMessage() {
+      const input = document.getElementById('chatInput');
+      const message = input.value.trim();
+      
+      if (!message) return;
+      
+      // Add user message to chat
+      addChatMessage(message, 'user');
+      input.value = '';
+      
+      // Show thinking animation
+      const chatMessages = document.getElementById('chatMessages');
+      const thinkingDiv = document.createElement('div');
+      thinkingDiv.className = 'bot-message';
+      thinkingDiv.id = 'thinkingMessage';
+      thinkingDiv.innerHTML = `
+        <div style="font-weight: 600; color: #3498db; margin-bottom: 8px; font-size: 13px;">🤖 AISH Assistant</div>
+        <div style="color: #2c3e50; font-size: 14px;">
+          Analyzing your question<span class="ai-thinking"><span></span><span></span><span></span></span>
+        </div>
+      `;
+      chatMessages.appendChild(thinkingDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      
+      // Process message and respond
+      setTimeout(() => {
+        thinkingDiv.remove();
+        const response = processUserMessage(message);
+        addChatMessage(response, 'bot');
+      }, 1500);
+    }
+    window.sendChatMessage = sendChatMessage;
+
+    function askQuickQuestion(question) {
+      document.getElementById('chatInput').value = question;
+      sendChatMessage();
+    }
+    window.askQuickQuestion = askQuickQuestion;
+
+    function processUserMessage(message) {
+      const lowerMessage = message.toLowerCase();
+      const kb = chatKnowledgeBase[chatLanguage] || chatKnowledgeBase.en;
+      
+      // Check for topic matches
+      for (const [topic, data] of Object.entries(kb)) {
+        if (data.keywords.some(keyword => lowerMessage.includes(keyword.toLowerCase()))) {
+          return data.response;
+        }
+      }
+      
+      // Default response based on language
+      const defaultResponses = {
+        en: `I understand you're asking about: "${message}"\n\nI can help you with:\n• Cholera information\n• Typhoid fever details\n• Dysentery guidance\n• Prevention methods\n• Treatment protocols\n• Emergency contacts\n• Water safety\n• Symptom identification\n\nPlease ask about any of these topics, or try one of the quick topic buttons below!`,
+        hi: `मैं समझता हूं कि आप पूछ रहे हैं: "${message}"\n\nमैं आपकी मदद कर सकता हूं:\n• हैजा की जानकारी\n• टाइफाइड विवरण\n• पेचिश मार्गदर्शन\n• रोकथाम के तरीके\n• उपचार प्रोटोकॉल\n• आपातकालीन संपर्क\n\nकृपया इन विषयों के बारे में पूछें!`,
+        ta: `நீங்கள் கேட்பது புரிகிறது: "${message}"\n\nநான் உங்களுக்கு உதவ முடியும்:\n• காலரா தகவல்\n• டைபாய்டு விவரங்கள்\n• வயிற்றுப்போக்கு வழிகாட்டுதல்\n• தடுப்பு முறைகள்\n• சிகிச்சை நெறிமுறைகள்\n• அவசர தொடர்புகள்\n\nதயவுசெய்து இந்த தலைப்புகளில் கேளுங்கள்!`,
+        te: `మీరు అడుగుతున్నది అర్థమైంది: "${message}"\n\nనేను మీకు సహాయం చేయగలను:\n• కలరా సమాచారం\n• టైఫాయిడ్ వివరాలు\n• విరేచనాల మార్గదర్శకత్వం\n• నివారణ పద్ధతులు\n• చికిత్స ప్రోటోకాల్స్\n• అత్యవసర పరిచయాలు\n\nదయచేసి ఈ అంశాల గురించి అడగండి!`,
+        bn: `আমি বুঝতে পারছি আপনি জিজ্ঞাসা করছেন: "${message}"\n\nআমি আপনাকে সাহায্য করতে পারি:\n• কলেরা তথ্য\n• টাইফয়েড বিবরণ\n• আমাশয় নির্দেশনা\n• প্রতিরোধের পদ্ধতি\n• চিকিৎসা প্রোটোকল\n• জরুরি যোগাযোগ\n\nঅনুগ্রহ করে এই বিষয়গুলি সম্পর্কে জিজ্ঞাসা করুন!`
+      };
+      
+      return defaultResponses[chatLanguage] || defaultResponses.en;
+    }
+
+    function addChatMessage(message, type) {
+      const chatMessages = document.getElementById('chatMessages');
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `chat-message ${type}-message`;
+      
+      if (type === 'bot') {
+        messageDiv.innerHTML = `
+          <div style="font-weight: 600; color: #3498db; margin-bottom: 8px; font-size: 13px;">🤖 AISH Assistant</div>
+          <div style="color: #2c3e50; font-size: 14px; line-height: 1.6; white-space: pre-line;">${message}</div>
+        `;
+      } else {
+        messageDiv.innerHTML = `
+          <div style="font-weight: 600; color: #2196f3; margin-bottom: 8px; font-size: 13px;">You</div>
+          <div style="color: #2c3e50; font-size: 14px; line-height: 1.6;">${message}</div>
+        `;
+      }
+      
+      chatMessages.appendChild(messageDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Toggle Chatbot Popup
+    function toggleChatbot() {
+      const chatbotPopup = document.getElementById('chatbotPopup');
+      const chatbotToggle = document.getElementById('chatbotToggle');
+      
+      chatbotPopup.classList.toggle('active');
+      chatbotToggle.classList.toggle('active');
+    }
+    window.toggleChatbot = toggleChatbot;
+
+    // Load sync queue
+    syncQueue = loadFromStorage('syncQueue') || [];
+
+    // ── Keep Render server awake (ping every 10 mins) ──────────────────
+    function pingServer() {
+      fetch(`${API_URL}/health`, { cache: 'no-store' })
+        .then(() => console.log('✓ Server is awake'))
+        .catch(() => console.log('⚠ Server sleeping, waking up...'));
+    }
+    pingServer();
+    setInterval(pingServer, 10 * 60 * 1000);
+
+    // ── Auto-refresh every 30 seconds for multi-user live sync ─────────
+    // When Doctor B submits a case, Doctor A's screen updates within 30s
+    setInterval(async () => {
+      if (serverAvailable && isOnline) {
+        await fetchAllCases();
+      }
+    }, 30 * 1000);
+  </script>
+</body>
+</html>
